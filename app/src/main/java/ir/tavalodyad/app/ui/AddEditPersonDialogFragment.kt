@@ -36,9 +36,23 @@ class AddEditPersonDialogFragment : DialogFragment() {
         fun faDate() = PersianCalendarUtils.formatJalali(y, m, d)
         binding.dialogTitle.text = if (existing == null) "افزودن مناسبت" else "ویرایش مشخصات"
         val options = (listOf("تولد", "سالگرد ازدواج", "سالگرد نامزدی", "سالگرد عقد", "سالگرد درگذشت") + types).distinct()
-        binding.occasion.setAdapter(android.widget.ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, options))
-        binding.occasion.setText(existing?.occasion ?: "تولد", false)
-        binding.occasion.setOnClickListener { binding.occasion.selectAll(); binding.occasion.showDropDown() }
+        binding.occasion.text = existing?.occasion ?: "تولد"
+        binding.occasion.setOnClickListener { button ->
+            val keyboard = requireContext().getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            keyboard.hideSoftInputFromWindow(button.windowToken, 0)
+            val items = options + "＋ مناسبت دلخواه"
+            AlertDialog.Builder(requireContext()).setTitle("نوع مناسبت")
+                .setItems(items.toTypedArray()) { _, index ->
+                    if (index < options.size) binding.occasion.text = options[index]
+                    else {
+                        val input = android.widget.EditText(requireContext()).apply { hint = "نام مناسبت"; setSingleLine(true) }
+                        AlertDialog.Builder(requireContext()).setTitle("مناسبت دلخواه").setView(input)
+                            .setNegativeButton("انصراف", null).setPositiveButton("انتخاب") { _, _ ->
+                                input.text.toString().trim().takeIf { it.isNotEmpty() }?.let { binding.occasion.text = it }
+                            }.show()
+                    }
+                }.show()
+        }
         binding.inputName.setText(existing?.name.orEmpty())
         binding.inputNote.setText(existing?.note.orEmpty())
         binding.categorySpinner.adapter = android.widget.ArrayAdapter(requireContext(), android.R.layout.simple_spinner_dropdown_item, Categories.values)

@@ -206,16 +206,25 @@ class MainActivity : AppCompatActivity() {
     private var lastKey = ""
     private fun currentMessage(): String = binding.greetPreview.text?.toString().orEmpty()
     private fun updatePreview() {
-        if (greetingPeople.isEmpty()) { lastKey = ""; binding.greetPreview.setText("ابتدا یک تولد اضافه کنید."); return }
+        if (greetingPeople.isEmpty()) { lastKey = ""; binding.greetPreview.setText("ابتدا یک مناسبت ثبت کنید."); return }
         val p = greetingPeople.getOrNull(binding.greetPerson.selectedItemPosition) ?: return
         val t = binding.greetTemplate.selectedItemPosition.coerceAtLeast(0)
-        val key = "${p.id}|${p.name}|$t"
+        val key = "${p.id}|${p.name}|${p.occasion}|$t"
         if (key == lastKey) return // keep user's edits
         lastKey = key
-        binding.greetPreview.setText(GreetingMessages.build(t, p.name))
+        val texts = when (p.occasion) {
+            "تولد" -> GreetingMessages.templates
+            "سالگرد درگذشت" -> listOf("در سالگرد درگذشت {name}، یادش را گرامی می‌داریم.", "یاد و خاطرهٔ {name} همیشه با ماست.")
+            "سالگرد ازدواج", "سالگرد نامزدی", "سالگرد عقد" -> listOf("{name} عزیز، ${p.occasion}ت مبارک!", "{name} جان، به مناسبت ${p.occasion} برایتان شادی و خوشبختی آرزو می‌کنم.")
+            else -> listOf("به یاد ${p.occasion} · {name}", "{name} عزیز، امروز به مناسبت ${p.occasion} به یادت هستم.")
+        }
+        if (binding.greetTemplate.count != texts.size) {
+            binding.greetTemplate.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, texts.indices.map { "پیام ${PersianCalendarUtils.toPersianDigits(it + 1)}" })
+        }
+        binding.greetPreview.setText(texts[binding.greetTemplate.selectedItemPosition.coerceIn(texts.indices)].replace("{name}", p.name))
     }
     private fun sendTo(pkg: String) {
-        if (greetingPeople.isEmpty()) { toast("ابتدا یک تولد اضافه کنید"); return }
+        if (greetingPeople.isEmpty()) { toast("ابتدا یک مناسبت ثبت کنید"); return }
         val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
             type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, currentMessage())
         }
@@ -227,8 +236,9 @@ class MainActivity : AppCompatActivity() {
         val today = PersianCalendarUtils.getTodayJalali()
         val sorted = sortPeopleByBirthday(people, today)
         val sel = binding.greetPerson.selectedItemPosition
-        greetingPeople = sorted.map { it.person }.filter { it.occasion == "تولد" }
-        val names = greetingPeople.map { it.name }
+        greetingPeople = sorted.map { it.person }
+        val names = greetingPeople.map { "${it.name} · ${it.occasion}" }
+        listOf(binding.greetPerson, binding.greetTemplate, binding.btnCopy, binding.btnWhatsapp, binding.btnTelegram, binding.greetPreview).forEach { it.isEnabled = names.isNotEmpty() }
         cachedPeople = sorted.map { it.person }
         renderList()
         binding.greetPerson.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)

@@ -27,8 +27,8 @@
             </com.google.android.material.textfield.TextInputLayout>
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp"
-                android:text="نوع مناسبت (انتخاب کنید یا بنویسید)" android:textColor="@color/text_secondary" android:textSize="13sp" />
-            <AutoCompleteTextView android:id="@+id/occasion" android:layout_width="match_parent" android:layout_height="48dp" android:hint="نوع مناسبت (انتخاب کنید یا بنویسید)" android:inputType="text" android:singleLine="true" android:selectAllOnFocus="true" />
+                android:text="نوع مناسبت" android:textSize="13sp" />
+            <Button android:id="@+id/occasion" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="تولد" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="دسته‌بندی" android:textColor="@color/text_secondary" />
             <Spinner android:id="@+id/categorySpinner" android:layout_width="match_parent" android:layout_height="48dp" />
 
