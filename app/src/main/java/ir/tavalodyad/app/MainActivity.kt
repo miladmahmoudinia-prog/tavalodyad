@@ -1,6 +1,11 @@
 package ir.tavalodyad.app
 
+import android.content.ComponentName
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
 import android.net.Uri
+import com.farsitel.bazaar.IUpdateCheckService
 import androidx.activity.OnBackPressedCallback
 import android.os.Bundle
 import android.view.Menu
@@ -93,12 +98,69 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val bazaarPackage = "com.farsitel.bazaar"
+    private val storeAppId = "ir.tavalodyad.app"
+    private var updateConnection: ServiceConnection? = null
+    private var updateChecked = false
+
+    override fun onResume() {
+        super.onResume()
+        if (updateChecked || packageName != storeAppId) return
+        updateChecked = true
+        val connection = object : ServiceConnection {
+            override fun onServiceDisconnected(name: ComponentName) = Unit
+            override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                val current = this
+                lifecycleScope.launch {
+                    val latest = withContext(Dispatchers.IO) {
+                        try { IUpdateCheckService.Stub.asInterface(binder).getVersionCode(storeAppId) }
+                        catch (_: android.os.RemoteException) { -1L }
+                        catch (_: SecurityException) { -1L }
+                    }
+                    if (updateConnection !== current) return@launch
+                    releaseUpdateService()
+                    val prefs = getSharedPreferences("store_updates", MODE_PRIVATE)
+                    if (!isFinishing && latest > BuildConfig.VERSION_CODE && latest > prefs.getLong("dismissed", 0L)) {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setMessage("نسخهٔ جدید روزیاد آماده‌ست.")
+                            .setPositiveButton("مشاهده در بازار") { _, _ -> openBazaar() }
+                            .setNegativeButton("فعلاً نه") { _, _ -> prefs.edit().putLong("dismissed", latest).apply() }
+                            .show()
+                    }
+                }
+            }
+        }
+        val intent = Intent("com.farsitel.bazaar.service.UpdateCheckService.BIND").setPackage(bazaarPackage)
+        try { if (bindService(intent, connection, BIND_AUTO_CREATE)) updateConnection = connection }
+        catch (_: SecurityException) { /* Bazaar unavailable; reminders remain local. */ }
+    }
+
+    private fun releaseUpdateService() {
+        updateConnection?.let { unbindService(it) }
+        updateConnection = null
+    }
+
+    override fun onStop() {
+        releaseUpdateService()
+        updateChecked = false
+        super.onStop()
+    }
+
+    private fun openBazaar() {
+        val app = Intent(Intent.ACTION_VIEW, Uri.parse("bazaar://details?id=$storeAppId")).setPackage(bazaarPackage)
+        try { startActivity(app) } catch (_: android.content.ActivityNotFoundException) {
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://cafebazaar.ir/app/$storeAppId"))) }
+            catch (_: android.content.ActivityNotFoundException) { toast("بازار یا مرورگر در دسترس نیست.") }
+        }
+    }
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menu.add(Menu.NONE, 1, 0, "پشتیبان در حافظه یا فایل")
         menu.add(Menu.NONE, 3, 1, "پشتیبان در Google Drive")
         menu.add(Menu.NONE, 2, 2, "بازیابی پشتیبان")
         menu.add(Menu.NONE, 4, 3, "بازیابی از Google Drive")
         menu.add(Menu.NONE, 5, 4, "تنظیمات یادآوری")
+        menu.add(Menu.NONE, 6, 5, "روزیاد در بازار")
         return true
     }
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
@@ -113,6 +175,7 @@ class MainActivity : AppCompatActivity() {
             true
         }
         2 -> { restoreLauncher.launch(arrayOf("application/json", "text/*")); true }
+        6 -> { openBazaar(); true }
         5 -> { showReminderSettings(); true }
         4 -> {
             AlertDialog.Builder(this)

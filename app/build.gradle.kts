@@ -21,7 +21,11 @@ android {
             resValue("string", "preview_name", "روزیاد (آزمایشی)")
         }
     }
-    buildFeatures { viewBinding = true }
+    buildFeatures {
+        viewBinding = true
+        aidl = true
+        buildConfig = true
+    }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
