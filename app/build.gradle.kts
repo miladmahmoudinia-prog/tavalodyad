@@ -14,6 +14,13 @@ android {
         versionCode = 2
         versionName = "1.1.0"
     }
+    buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            resValue("string", "preview_name", "روزیاد (آزمایشی)")
+        }
+    }
     buildFeatures { viewBinding = true }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
