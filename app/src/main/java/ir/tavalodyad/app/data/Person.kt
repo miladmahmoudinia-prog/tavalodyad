@@ -12,5 +12,6 @@ data class Person(
     val jMonth: Int,
     val jDay: Int,
     val note: String? = null,
-    @ColumnInfo(defaultValue = "'سایر'") val category: String = "سایر"
+    @ColumnInfo(defaultValue = "'سایر'") val category: String = "سایر",
+    @ColumnInfo(defaultValue = "'تولد'") val occasion: String = "تولد"
 )

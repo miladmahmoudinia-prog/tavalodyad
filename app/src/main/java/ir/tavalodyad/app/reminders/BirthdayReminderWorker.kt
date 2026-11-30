@@ -41,7 +41,7 @@ class BirthdayReminderWorker(context: Context, params: WorkerParameters) : Corou
         val manager = NotificationManagerCompat.from(applicationContext)
         if (!manager.areNotificationsEnabled()) return Result.success()
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL, "یادآوری تولد", NotificationManager.IMPORTANCE_DEFAULT)
+            val channel = NotificationChannel(CHANNEL, "یادآوری مناسبت‌ها", NotificationManager.IMPORTANCE_DEFAULT)
             applicationContext.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
         val today = PersianCalendarUtils.getTodayJalali()
@@ -58,13 +58,13 @@ class BirthdayReminderWorker(context: Context, params: WorkerParameters) : Corou
             val key = "${person.id}:$days"
             if (preferences.getString(key, null) == currentDate) continue
             val message = when (days) {
-                0L -> "امروز تولد ${person.name} است 🎉"
-                1L -> "فردا تولد ${person.name} است 🎂"
-                else -> "${PersianCalendarUtils.toPersianDigits(days)} روز دیگر تولد ${person.name} است 🎂"
+                0L -> "امروز ${person.occasion} ${person.name} است"
+                1L -> "فردا ${person.occasion} ${person.name} است"
+                else -> "${PersianCalendarUtils.toPersianDigits(days)} روز دیگر ${person.occasion} ${person.name} است"
             }
             val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification_birthday)
-                .setContentTitle("تولدیاد")
+                .setContentTitle(applicationContext.getString(R.string.app_name))
                 .setContentText(message)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message))
                 .setContentIntent(pendingIntent)

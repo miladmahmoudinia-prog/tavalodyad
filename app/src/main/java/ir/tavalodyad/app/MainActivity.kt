@@ -36,6 +36,7 @@ class MainActivity : AppCompatActivity() {
     private val dao by lazy { AppDatabase.getInstance(this).personDao() }
     private lateinit var adapter: PersonAdapter
     private var cachedPeople: List<Person> = emptyList()
+    private var greetingPeople: List<Person> = emptyList()
     private var lastBackPressTime = 0L
     private var selectedCategory = Categories.ALL
 
@@ -138,10 +139,10 @@ class MainActivity : AppCompatActivity() {
             isChecked = settings.getBoolean("enabled", true)
         }
         val birthday = android.widget.CheckBox(this).apply {
-            text = "یادآوری در روز تولد"
+            text = "یادآوری در روز مناسبت"
             isChecked = settings.getBoolean("birthday_enabled", true)
         }
-        val label = android.widget.TextView(this).apply { text = "تعداد روز پیش از تولد" }
+        val label = android.widget.TextView(this).apply { text = "تعداد روز پیش از مناسبت" }
         val days = android.widget.Spinner(this).apply {
             adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, (1..30).map { "${PersianCalendarUtils.toPersianDigits(it)} روز قبل" })
             setSelection(settings.getInt("advance_days", 1).coerceIn(1, 30) - 1)
@@ -205,8 +206,8 @@ class MainActivity : AppCompatActivity() {
     private var lastKey = ""
     private fun currentMessage(): String = binding.greetPreview.text?.toString().orEmpty()
     private fun updatePreview() {
-        if (cachedPeople.isEmpty()) { lastKey = ""; binding.greetPreview.setText("ابتدا یک تولد اضافه کنید."); return }
-        val p = cachedPeople.getOrNull(binding.greetPerson.selectedItemPosition) ?: return
+        if (greetingPeople.isEmpty()) { lastKey = ""; binding.greetPreview.setText("ابتدا یک تولد اضافه کنید."); return }
+        val p = greetingPeople.getOrNull(binding.greetPerson.selectedItemPosition) ?: return
         val t = binding.greetTemplate.selectedItemPosition.coerceAtLeast(0)
         val key = "${p.id}|${p.name}|$t"
         if (key == lastKey) return // keep user's edits
@@ -214,7 +215,7 @@ class MainActivity : AppCompatActivity() {
         binding.greetPreview.setText(GreetingMessages.build(t, p.name))
     }
     private fun sendTo(pkg: String) {
-        if (cachedPeople.isEmpty()) { toast("ابتدا یک تولد اضافه کنید"); return }
+        if (greetingPeople.isEmpty()) { toast("ابتدا یک تولد اضافه کنید"); return }
         val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
             type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, currentMessage())
         }
@@ -226,8 +227,8 @@ class MainActivity : AppCompatActivity() {
         val today = PersianCalendarUtils.getTodayJalali()
         val sorted = sortPeopleByBirthday(people, today)
         val sel = binding.greetPerson.selectedItemPosition
-        val names = sorted.map { it.person.name }
-        // greeting list follows the same order as cachedPeople, so keep it in sync
+        greetingPeople = sorted.map { it.person }.filter { it.occasion == "تولد" }
+        val names = greetingPeople.map { it.name }
         cachedPeople = sorted.map { it.person }
         renderList()
         binding.greetPerson.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
@@ -235,11 +236,11 @@ class MainActivity : AppCompatActivity() {
         updatePreview()
         val next = sorted.firstOrNull()
         if (next == null) {
-            binding.nearestName.text = "هنوز تولدی ثبت نشده"
-            binding.nearestDetails.text = "با دکمهٔ + اولین تولد را اضافه کنید"
+            binding.nearestName.text = "هنوز مناسبتی ثبت نشده"
+            binding.nearestDetails.text = "با دکمهٔ + اولین مناسبت را اضافه کنید"
         } else {
             binding.nearestName.text = next.person.name
-            val countdown = if (next.daysLeft == 0L) "امروز تولدشه!" else "${PersianCalendarUtils.toPersianDigits(next.daysLeft)} روز تا تولد"
+            val countdown = if (next.daysLeft == 0L) "امروز: ${next.person.occasion}" else "${PersianCalendarUtils.toPersianDigits(next.daysLeft)} روز تا ${next.person.occasion}"
             binding.nearestDetails.text = "${PersianCalendarUtils.formatJalali(next.person.jYear, next.person.jMonth, next.person.jDay)}  •  $countdown"
         }
     }
@@ -279,12 +280,12 @@ class MainActivity : AppCompatActivity() {
         }
         binding.emptyState.visibility = if (filtered.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
         binding.peopleList.visibility = if (filtered.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-        binding.emptyState.text = if (cachedPeople.isEmpty()) "هنوز کسی را اضافه نکرده‌اید.\nبرای ثبت اولین تولد، دکمهٔ + را بزنید." else "موردی پیدا نشد"
+        binding.emptyState.text = if (cachedPeople.isEmpty()) "هنوز کسی را اضافه نکرده‌اید.\nبرای ثبت اولین مناسبت، دکمهٔ + را بزنید." else "موردی پیدا نشد"
         adapter.submitList(sortPeopleByBirthday(filtered, PersianCalendarUtils.getTodayJalali()))
     }
 
     private fun showEditor(person: Person?) {
-        AddEditPersonDialogFragment().configure(person) { edited ->
+        AddEditPersonDialogFragment().configure(person, cachedPeople.map { it.occasion }.distinct()) { edited ->
             lifecycleScope.launch(Dispatchers.IO) { if (edited.id == 0L) dao.insert(edited) else dao.update(edited) }
         }.show(supportFragmentManager, "person-editor")
     }
@@ -301,7 +302,7 @@ class MainActivity : AppCompatActivity() {
             val people = withContext(Dispatchers.IO) { dao.getAll() }
             people.forEach { p -> json.put(JSONObject().apply {
                 put("id", p.id); put("name", p.name); put("jYear", p.jYear); put("jMonth", p.jMonth); put("jDay", p.jDay)
-                put("category", p.category)
+                put("category", p.category); put("occasion", p.occasion)
                 if (p.note != null) put("note", p.note)
             }) }
             withContext(Dispatchers.IO) { contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json.toString(2)) } ?: error("فایل برای نوشتن باز نشد") }
@@ -322,7 +323,7 @@ class MainActivity : AppCompatActivity() {
                         require(year in (currentJalaliYear - 120)..currentJalaliYear) { "سال تولد نامعتبر در فایل پشتیبان" }
                         require(month in 1..12 && day in 1..PersianCalendarUtils.jalaliMonthLength(year, month)) { "تاریخ نامعتبر در فایل پشتیبان" }
                         val category = obj.optString("category", "سایر").takeIf { it in Categories.values } ?: "سایر"
-                        add(Person(name = obj.getString("name"), jYear = year, jMonth = month, jDay = day, note = obj.optString("note").takeIf { it.isNotBlank() }, category = category))
+                        add(Person(name = obj.getString("name"), jYear = year, jMonth = month, jDay = day, note = obj.optString("note").takeIf { it.isNotBlank() }, category = category, occasion = obj.optString("occasion", "تولد").trim().ifEmpty { "تولد" }))
                     }
                 }
                 withContext(Dispatchers.Main) {

@@ -28,7 +28,8 @@ class PersonAdapter(
             val p = info.person
             binding.personName.text = "${p.name}  ·  ${p.category}"
             binding.personDate.text = PersianCalendarUtils.formatJalali(p.jYear, p.jMonth, p.jDay)
-            binding.personDays.text = if (info.daysLeft == 0L) "امروز تولدشه!" else "${PersianCalendarUtils.toPersianDigits(info.daysLeft)} روز تا تولد"
+            binding.personDays.text = if (info.daysLeft == 0L) "امروز: ${p.occasion}" else "${PersianCalendarUtils.toPersianDigits(info.daysLeft)} روز تا ${p.occasion}"
+            binding.personAge.visibility = if (p.occasion == "تولد") View.VISIBLE else View.GONE
             binding.personAge.text = "سن جدید: ${PersianCalendarUtils.toPersianDigits(info.turningAge)} سالگی"
             binding.personNote.text = p.note.orEmpty()
             binding.personNote.visibility = if (p.note.isNullOrBlank()) View.GONE else View.VISIBLE
