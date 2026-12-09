@@ -147,10 +147,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openBazaar() {
-        val app = Intent(Intent.ACTION_VIEW, Uri.parse("bazaar://details?id=$storeAppId")).setPackage(bazaarPackage)
-        try { startActivity(app) } catch (_: android.content.ActivityNotFoundException) {
-            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://cafebazaar.ir/app/$storeAppId"))) }
-            catch (_: android.content.ActivityNotFoundException) { toast("بازار یا مرورگر در دسترس نیست.") }
+        val page = Uri.parse("https://cafebazaar.ir/app/$storeAppId")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, page))
+        } catch (_: android.content.ActivityNotFoundException) {
+            toast("بازار یا مرورگر در دسترس نیست.")
         }
     }
 
@@ -160,7 +161,7 @@ class MainActivity : AppCompatActivity() {
         menu.add(Menu.NONE, 2, 2, "بازیابی پشتیبان")
         menu.add(Menu.NONE, 4, 3, "بازیابی از Google Drive")
         menu.add(Menu.NONE, 5, 4, "تنظیمات یادآوری")
-        menu.add(Menu.NONE, 6, 5, "روزیاد در بازار")
+        menu.add(Menu.NONE, 6, 5, "روزیاد در کافه بازار").setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
         return true
     }
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
