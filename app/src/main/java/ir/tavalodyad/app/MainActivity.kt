@@ -55,8 +55,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val appearance = getSharedPreferences("appearance_settings", MODE_PRIVATE).getInt("mode", androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-        delegate.localNightMode = appearance
+        delegate.localNightMode = androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
         super.onCreate(savedInstanceState)
         BirthdayReminderWorker.schedule(this)
         if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -81,6 +80,7 @@ class MainActivity : AppCompatActivity() {
         binding.peopleList.layoutManager = LinearLayoutManager(this)
         binding.peopleList.adapter = adapter
         binding.addButton.setOnClickListener { showEditor(null) }
+        binding.emptyAdd.setOnClickListener { showEditor(null) }
         setupCategoryFilters()
         binding.searchPeople.doAfterTextChanged { renderList() }
         val t = PersianCalendarUtils.getTodayJalali()
@@ -116,24 +116,6 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("selected_tab", binding.bottomNav.selectedItemId)
         super.onSaveInstanceState(outState)
-    }
-
-    private fun showAppearanceSettings() {
-        val prefs = getSharedPreferences("appearance_settings", MODE_PRIVATE)
-        val modes = intArrayOf(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
-            androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO, androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES)
-        val titles = arrayOf("مطابق تنظیمات گوشی", "روشن", "تاریک")
-        val selected = modes.indexOf(prefs.getInt("mode", modes[0])).coerceAtLeast(0)
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle("ظاهر برنامه")
-            .setSingleChoiceItems(titles, selected) { dialog, index ->
-                dialog.dismiss()
-                prefs.edit().putInt("mode", modes[index]).apply()
-                binding.settingsAppearanceSummary.text = titles[index]
-                delegate.localNightMode = modes[index]
-            }
-            .setNegativeButton("انصراف", null)
-            .show()
     }
 
     private val bazaarPackage = "com.farsitel.bazaar"
@@ -330,12 +312,6 @@ class MainActivity : AppCompatActivity() {
         binding.settingsStore.setOnClickListener { openBazaar() }
         binding.settingsShare.setOnClickListener { shareApp() }
         binding.settingsVersion.text = "نسخهٔ ${BuildConfig.VERSION_NAME}"
-        binding.settingsAppearance.setOnClickListener { showAppearanceSettings() }
-        binding.settingsAppearanceSummary.text = when (delegate.localNightMode) {
-            androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES -> "تاریک"
-            androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO -> "روشن"
-            else -> "مطابق تنظیمات گوشی"
-        }
         binding.greetTemplate.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
             GreetingMessages.templates.indices.map { "پیام ${PersianCalendarUtils.toPersianDigits(it + 1)}" })
         val refresh = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -438,9 +414,12 @@ class MainActivity : AppCompatActivity() {
         val filtered = cachedPeople.filter { person ->
             person.name.replace('ي', 'ی').replace('ك', 'ک').contains(query, ignoreCase = true) && (category == Categories.ALL || person.category == category)
         }
-        binding.emptyState.visibility = if (filtered.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+        binding.emptyPanel.visibility = if (filtered.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+        binding.emptyArtwork.setImageResource(if (cachedPeople.isEmpty()) R.drawable.art_first_memory else R.drawable.art_no_results)
+        binding.emptyTitle.text = if (cachedPeople.isEmpty()) "روزهای قشنگ از اینجا شروع می‌شوند" else "مناسبتی پیدا نشد"
+        binding.emptyAdd.visibility = if (cachedPeople.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
         binding.peopleList.visibility = if (filtered.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-        binding.emptyState.text = if (cachedPeople.isEmpty()) "هنوز کسی را اضافه نکرده‌اید.\nبرای ثبت اولین مناسبت، دکمهٔ + را بزنید." else "موردی پیدا نشد"
+        binding.emptyState.text = if (cachedPeople.isEmpty()) "اولین مناسبت را ثبت کنید تا هیچ روز مهمی از یاد نرود." else "عبارت جست‌وجو یا دسته‌بندی را تغییر دهید."
         adapter.submitList(sortPeopleByBirthday(filtered, PersianCalendarUtils.getTodayJalali()))
     }
 

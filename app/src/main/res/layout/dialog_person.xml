@@ -5,11 +5,14 @@
     android:background="@drawable/bg_dialog" android:layoutDirection="rtl" android:orientation="vertical">
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:background="@drawable/bg_dialog_header" android:orientation="vertical" android:padding="22dp">
+        android:background="@drawable/bg_dialog_header" android:orientation="horizontal" android:gravity="center_vertical" android:padding="18dp">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
         <TextView android:id="@+id/dialogTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="افزودن مناسبت" android:textColor="@android:color/white" android:textSize="22sp" android:textStyle="bold" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
             android:text="یک روز مهم را به یادماندنی کنید" android:textColor="@color/hero_secondary" android:textSize="13sp" />
+        </LinearLayout>
+        <ImageView android:layout_width="74dp" android:layout_height="74dp" android:src="@drawable/art_add" android:importantForAccessibility="no"/>
     </LinearLayout>
 
     <ScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:fillViewport="false" android:clipToPadding="false">

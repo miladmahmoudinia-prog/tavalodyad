@@ -5,13 +5,13 @@
         <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <LinearLayout android:id="@+id/birthdaysPage" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
         <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_marginTop="16dp" android:layout_marginEnd="16dp" app:cardBackgroundColor="@color/hero_base" app:cardCornerRadius="24dp" app:cardElevation="0dp" app:strokeWidth="0dp">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/bg_hero" android:padding="20dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/bg_hero" android:padding="16dp">
               <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="نزدیک‌ترین مناسبت" android:textColor="@color/hero_secondary" android:textSize="14sp" />
                 <TextView android:id="@+id/nearestName" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textColor="@android:color/white" android:textSize="22sp" android:textStyle="bold" />
                 <TextView android:id="@+id/nearestDetails" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="@android:color/white" android:textSize="14sp" />
               </LinearLayout>
-              <ImageView android:layout_width="86dp" android:layout_height="86dp" android:layout_marginStart="8dp" android:src="@drawable/ill_celebration" android:importantForAccessibility="no" />
+              <ImageView android:layout_width="116dp" android:layout_height="116dp" android:layout_marginStart="8dp" android:src="@drawable/art_calendar" android:importantForAccessibility="no" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
         <EditText android:id="@+id/searchPeople" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:layout_marginTop="8dp" android:hint="جست‌وجوی نام" android:inputType="text" android:singleLine="true" android:minHeight="52dp" android:background="@drawable/bg_search" android:paddingHorizontal="16dp" android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary" android:drawableStart="@drawable/ic_search" android:drawablePadding="10dp" />
@@ -21,13 +21,25 @@
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="20dp" android:paddingTop="8dp" android:text="مناسبت‌های من" android:textColor="@color/text_primary" android:textStyle="bold" android:textSize="17sp" />
         <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/peopleList" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:padding="12dp" android:paddingBottom="88dp" />
-            <TextView android:id="@+id/emptyState" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:padding="32dp" android:text="هنوز کسی را اضافه نکرده‌اید.
-برای ثبت اولین مناسبت، دکمهٔ + را بزنید." android:textColor="@color/text_secondary" android:textSize="17sp" />
+            <ScrollView android:id="@+id/emptyPanel" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:scrollbars="none" android:clipToPadding="false" android:paddingBottom="80dp" android:visibility="gone">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:paddingHorizontal="24dp" android:paddingVertical="16dp">
+                    <ImageView android:id="@+id/emptyArtwork" android:layout_width="136dp" android:layout_height="112dp" android:src="@drawable/art_first_memory" android:importantForAccessibility="no"/>
+                    <TextView android:id="@+id/emptyTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:layout_marginTop="8dp" android:textColor="@color/text_primary" android:textSize="17sp" android:textStyle="bold"/>
+                    <TextView android:id="@+id/emptyState" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:layout_marginTop="6dp" android:textColor="@color/text_secondary" android:textSize="14sp"/>
+                    <com.google.android.material.button.MaterialButton android:id="@+id/emptyAdd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:layout_marginTop="10dp" android:text="ثبت اولین مناسبت" app:icon="@drawable/ic_plus" app:iconTint="@color/on_primary" app:cornerRadius="16dp"/>
+                </LinearLayout>
+            </ScrollView>
         </FrameLayout>
         </LinearLayout>
         <ScrollView android:id="@+id/greetPage" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/bg_search" android:padding="16dp" android:text="با چند کلمه، روز عزیزانتان را زیباتر کنید." android:textColor="@color/text_primary" android:textSize="16sp" android:textStyle="bold" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/bg_letter_banner" android:padding="16dp">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="کلمات ماندگار" android:textSize="21sp" android:textStyle="bold" android:textColor="@color/text_primary"/>
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="با یک پیام، روز عزیزانتان را زیباتر کنید." android:textSize="14sp" android:textColor="@color/text_secondary"/>
+                    </LinearLayout>
+                    <ImageView android:layout_width="112dp" android:layout_height="108dp" android:src="@drawable/art_letter" android:importantForAccessibility="no"/>
+                </LinearLayout>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="انتخاب شخص" android:textColor="@color/text_secondary" />
                 <Spinner android:id="@+id/greetPerson" android:layout_width="match_parent" android:layout_height="52dp" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="انتخاب متن پیام (بعد از انتخاب می‌توانید متن را ویرایش کنید)" android:textColor="@color/text_secondary" />
@@ -35,19 +47,19 @@
                 <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" app:cardBackgroundColor="@color/surface_card" app:cardCornerRadius="20dp" app:cardElevation="0dp" app:strokeColor="@color/card_stroke" app:strokeWidth="1dp">
                     <EditText android:id="@+id/greetPreview" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="140dp" android:gravity="top|start" android:background="@null" android:hint="متن پیام را بنویسید یا ویرایش کنید" android:inputType="textMultiLine|textCapSentences" android:padding="16dp" android:textColor="@color/text_primary" android:textSize="17sp" android:lineSpacingExtra="4dp" />
                 </com.google.android.material.card.MaterialCardView>
-                <Button android:id="@+id/btnCopy" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="کپی پیام" />
-                <Button android:id="@+id/btnWhatsapp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ارسال در واتس‌اپ" />
-                <Button android:id="@+id/btnTelegram" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ارسال در تلگرام" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnCopy" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="کپی پیام"  android:minHeight="52dp" app:cornerRadius="16dp" app:icon="@drawable/ic_message" app:iconTint="@color/on_primary" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnWhatsapp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ارسال در واتس‌اپ"  android:minHeight="52dp" app:cornerRadius="16dp" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:textColor="@color/purple_700" app:strokeColor="@color/card_stroke" app:icon="@drawable/ic_share" app:iconTint="@color/purple_700" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnTelegram" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ارسال در تلگرام"  android:minHeight="52dp" app:cornerRadius="16dp" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:textColor="@color/purple_700" app:strokeColor="@color/card_stroke" app:icon="@drawable/ic_share" app:iconTint="@color/purple_700" />
             </LinearLayout>
         </ScrollView>
         <ScrollView android:id="@+id/settingsPage" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" android:fillViewport="true" android:clipToPadding="false">
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="16dp" android:orientation="vertical">
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/bg_hero" android:padding="18dp" android:gravity="center_vertical" android:orientation="horizontal">
-<ImageView android:layout_width="58dp" android:layout_height="58dp" android:src="@mipmap/ic_roozyad" android:importantForAccessibility="no"/>
+<ImageView android:layout_width="74dp" android:layout_height="74dp" android:src="@mipmap/ic_roozyad" android:importantForAccessibility="no"/>
 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="14dp">
 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="روزیاد" android:textStyle="bold" android:textSize="21sp" android:textColor="@android:color/white"/>
 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="روزهای مهم، همیشه به یاد" android:textSize="13sp" android:textColor="@android:color/white"/>
-</LinearLayout></LinearLayout>
+</LinearLayout><ImageView android:layout_width="64dp" android:layout_height="72dp" android:src="@drawable/art_settings" android:importantForAccessibility="no"/></LinearLayout>
 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:layout_marginBottom="8dp" android:text="شخصی‌سازی" android:textColor="@color/text_secondary" android:textStyle="bold" android:textSize="13sp"/>
 <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" app:cardBackgroundColor="@color/surface_card" app:cardCornerRadius="20dp" app:cardElevation="0dp" app:strokeWidth="1dp" app:strokeColor="@color/card_stroke"><LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"><LinearLayout android:id="@+id/settingsReminder" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="72dp" android:orientation="horizontal" android:gravity="center_vertical" android:padding="14dp" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
     <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:background="@drawable/bg_icon_tile" android:src="@drawable/ic_bell" android:importantForAccessibility="no"/>
@@ -56,13 +68,7 @@
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:text="زمان و روزهای دریافت اعلان" android:textColor="@color/text_secondary" android:textSize="12sp"/>
     </LinearLayout>
     <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron" android:importantForAccessibility="no"/>
-</LinearLayout><View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginHorizontal="14dp" android:background="@color/card_stroke"/>
-<LinearLayout android:id="@+id/settingsAppearance" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="72dp" android:orientation="horizontal" android:gravity="center_vertical" android:padding="14dp" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
-<ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:background="@drawable/bg_icon_tile" android:src="@drawable/ic_appearance" android:importantForAccessibility="no"/>
-<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="12dp">
-<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ظاهر برنامه" android:textColor="@color/text_primary" android:textStyle="bold" android:textSize="15sp"/>
-<TextView android:id="@+id/settingsAppearanceSummary" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:textColor="@color/text_secondary" android:textSize="13sp"/>
-</LinearLayout><ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron" android:importantForAccessibility="no"/></LinearLayout></LinearLayout></com.google.android.material.card.MaterialCardView>
+</LinearLayout></LinearLayout></com.google.android.material.card.MaterialCardView>
 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:layout_marginBottom="8dp" android:text="پشتیبان‌گیری و بازیابی" android:textColor="@color/text_secondary" android:textStyle="bold" android:textSize="13sp"/>
 <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" app:cardBackgroundColor="@color/surface_card" app:cardCornerRadius="20dp" app:cardElevation="0dp" app:strokeWidth="1dp" app:strokeColor="@color/card_stroke"><LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"><LinearLayout android:id="@+id/settingsBackup" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="72dp" android:orientation="horizontal" android:gravity="center_vertical" android:padding="14dp" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
     <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:background="@drawable/bg_icon_tile" android:src="@drawable/ic_backup" android:importantForAccessibility="no"/>
