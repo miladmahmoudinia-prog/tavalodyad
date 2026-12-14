@@ -516,7 +516,14 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(android.content.res.ColorStateList(states, intArrayOf(onPrimary, purple)))
                 chipStrokeColor = android.content.res.ColorStateList(states, intArrayOf(purple, androidx.core.content.ContextCompat.getColor(context, R.color.card_stroke)))
                 chipStrokeWidth = resources.displayMetrics.density
-                minHeight = (40 * resources.displayMetrics.density).toInt()
+                val density = resources.displayMetrics.density
+                textSize = 13f
+                chipStartPadding = 7 * density
+                chipEndPadding = 7 * density
+                textStartPadding = 3 * density
+                textEndPadding = 3 * density
+                chipMinHeight = 34 * density
+                setEnsureMinTouchTargetSize(true)
             }
             binding.filterCategories.addView(chip)
             if (category == selectedCategory) chip.isChecked = true
