@@ -18,8 +18,6 @@ import ir.tavalodyad.app.data.AppDatabase
 import ir.tavalodyad.app.data.Person
 import ir.tavalodyad.app.data.Categories
 import androidx.core.widget.doAfterTextChanged
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
 import ir.tavalodyad.app.databinding.ActivityMainBinding
 import ir.tavalodyad.app.ui.AddEditPersonDialogFragment
 import ir.tavalodyad.app.ui.PersonAdapter
@@ -42,6 +40,8 @@ class MainActivity : AppCompatActivity() {
     private var greetingPeople: List<Person> = emptyList()
     private var lastBackPressTime = 0L
     private var selectedCategory = Categories.ALL
+    private var selectedOccasion: String? = null
+    private var anniversariesOnly = false
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) BirthdayReminderWorker.checkNow(this)
@@ -81,7 +81,10 @@ class MainActivity : AppCompatActivity() {
         binding.peopleList.adapter = adapter
         binding.addButton.setOnClickListener { showEditor(null) }
         binding.emptyAdd.setOnClickListener { showEditor(null) }
-        setupCategoryFilters()
+        selectedCategory = savedInstanceState?.getString("filter_category") ?: Categories.ALL
+        selectedOccasion = savedInstanceState?.getString("filter_occasion")
+        anniversariesOnly = savedInstanceState?.getBoolean("filter_anniversaries") ?: false
+        setupHomeFilters()
         binding.searchPeople.doAfterTextChanged { renderList() }
         val t = PersianCalendarUtils.getTodayJalali()
         val dow = arrayOf("دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه", "یکشنبه")[java.time.LocalDate.now().dayOfWeek.value - 1]
@@ -115,6 +118,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("selected_tab", binding.bottomNav.selectedItemId)
+        outState.putString("filter_category", selectedCategory)
+        outState.putString("filter_occasion", selectedOccasion)
+        outState.putBoolean("filter_anniversaries", anniversariesOnly)
         super.onSaveInstanceState(outState)
     }
 
@@ -489,65 +495,95 @@ class MainActivity : AppCompatActivity() {
         cachedPeople = sorted.map { it.person }
         renderList()
         refreshGreeting()
+    }
+
+    private fun normalizeFilter(value: String): String =
+        value.replace('ي', 'ی').replace('ك', 'ک').replace("\u200c", "").trim()
+
+    private fun isAnniversary(value: String): Boolean = normalizeFilter(value).contains("سالگرد")
+
+    private fun setupHomeFilters() {
+        binding.filterCategory.setOnClickListener {
+            val categories = (Categories.values + cachedPeople.map { it.category }).distinct()
+            val values = listOf(Categories.ALL) + categories.filter { it != Categories.ALL }
+            val choices = values.map { if (it == Categories.ALL) "همه دسته‌بندی‌ها" else it }.toTypedArray()
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("فیلتر دسته‌بندی")
+                .setSingleChoiceItems(choices, values.indexOf(selectedCategory)) { dialog, index ->
+                    selectedCategory = values[index]
+                    dialog.dismiss()
+                    renderList()
+                    binding.peopleList.scrollToPosition(0)
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+        }
+        binding.filterOccasion.setOnClickListener {
+            // Derive exact choices from stored records, including user-defined occasions.
+            val types = cachedPeople.map { it.occasion }.filter { it.isNotBlank() }.distinct().sortedWith(
+                java.text.Collator.getInstance(java.util.Locale.forLanguageTag("fa"))
+            )
+            val labels = listOf("همه مناسبت‌ها", "همه سالگردها") + types
+            val checked = when {
+                anniversariesOnly -> 1
+                selectedOccasion == null -> 0
+                else -> types.indexOf(selectedOccasion).let { if (it >= 0) it + 2 else -1 }
+            }
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("فیلتر نوع مناسبت")
+                .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, index ->
+                    anniversariesOnly = index == 1
+                    selectedOccasion = if (index >= 2) types[index - 2] else null
+                    dialog.dismiss()
+                    renderList()
+                    binding.peopleList.scrollToPosition(0)
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+        }
+        updateHomeFilterLabels()
+    }
+
+    private fun updateHomeFilterLabels() {
+        val category = if (selectedCategory == Categories.ALL) "همه" else selectedCategory
+        val occasion = if (anniversariesOnly) "همه سالگردها" else selectedOccasion ?: "همه"
+        binding.filterCategoryValue.text = category
+        binding.filterOccasionValue.text = occasion
+        binding.filterCategory.contentDescription = "فیلتر دسته‌بندی: $category"
+        binding.filterOccasion.contentDescription = "فیلتر نوع مناسبت: $occasion"
+        binding.filterCategory.isSelected = selectedCategory != Categories.ALL
+        binding.filterOccasion.isSelected = anniversariesOnly || selectedOccasion != null
+    }
+
+    private fun renderList() {
+        val query = normalizeFilter(binding.searchPeople.text?.toString().orEmpty())
+        val filtered = cachedPeople.filter { person ->
+            normalizeFilter(person.name).contains(query, ignoreCase = true) &&
+                (selectedCategory == Categories.ALL || person.category == selectedCategory) &&
+                when {
+                    anniversariesOnly -> isAnniversary(person.occasion)
+                    selectedOccasion != null -> person.occasion == selectedOccasion
+                    else -> true
+                }
+        }
+        updateHomeFilterLabels()
+        val sorted = sortPeopleByBirthday(filtered, PersianCalendarUtils.getTodayJalali())
         val next = sorted.firstOrNull()
         if (next == null) {
-            binding.nearestName.text = "هنوز مناسبتی ثبت نشده"
-            binding.nearestDetails.text = "با دکمهٔ + اولین مناسبت را اضافه کنید"
+            binding.nearestName.text = if (cachedPeople.isEmpty()) "هنوز مناسبتی ثبت نشده" else "مناسبتی پیدا نشد"
+            binding.nearestDetails.text = if (cachedPeople.isEmpty()) "با دکمهٔ + اولین مناسبت را اضافه کنید" else "جست‌وجو یا فیلتر را تغییر دهید"
         } else {
             binding.nearestName.text = next.person.name
             val countdown = if (next.daysLeft == 0L) "امروز: ${next.person.occasion}" else "${PersianCalendarUtils.toPersianDigits(next.daysLeft)} روز تا ${next.person.occasion}"
             binding.nearestDetails.text = "${PersianCalendarUtils.formatJalali(next.person.jYear, next.person.jMonth, next.person.jDay)}  •  $countdown"
-        }
-    }
-
-    private fun setupCategoryFilters() {
-        (listOf(Categories.ALL) + Categories.values).forEach { category ->
-            val chip = Chip(this).apply {
-                id = android.view.View.generateViewId()
-                text = if (category == Categories.ALL) "همه" else category
-                tag = category
-                isCheckable = true
-                isCheckedIconVisible = false
-                val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-                val purple = androidx.core.content.ContextCompat.getColor(context, R.color.purple_700)
-                val surface = androidx.core.content.ContextCompat.getColor(context, R.color.surface_card)
-                val onPrimary = androidx.core.content.ContextCompat.getColor(context, R.color.on_primary)
-                chipBackgroundColor = android.content.res.ColorStateList(states, intArrayOf(purple, surface))
-                setTextColor(android.content.res.ColorStateList(states, intArrayOf(onPrimary, purple)))
-                chipStrokeColor = android.content.res.ColorStateList(states, intArrayOf(purple, androidx.core.content.ContextCompat.getColor(context, R.color.card_stroke)))
-                chipStrokeWidth = resources.displayMetrics.density
-                val density = resources.displayMetrics.density
-                textSize = 13f
-                chipStartPadding = 7 * density
-                chipEndPadding = 7 * density
-                textStartPadding = 3 * density
-                textEndPadding = 3 * density
-                chipMinHeight = 34 * density
-                setEnsureMinTouchTargetSize(true)
-            }
-            binding.filterCategories.addView(chip)
-            if (category == selectedCategory) chip.isChecked = true
-        }
-        binding.filterCategories.setOnCheckedStateChangeListener { group: ChipGroup, checkedIds: List<Int> ->
-            val chip = checkedIds.firstOrNull()?.let { group.findViewById<Chip>(it) }
-            selectedCategory = chip?.tag as? String ?: Categories.ALL
-            renderList()
-        }
-    }
-
-    private fun renderList() {
-        val query = binding.searchPeople.text?.toString()?.trim().orEmpty().replace('ي', 'ی').replace('ك', 'ک')
-        val category = selectedCategory
-        val filtered = cachedPeople.filter { person ->
-            person.name.replace('ي', 'ی').replace('ك', 'ک').contains(query, ignoreCase = true) && (category == Categories.ALL || person.category == category)
         }
         binding.emptyPanel.visibility = if (filtered.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
         binding.emptyArtwork.setImageResource(if (cachedPeople.isEmpty()) R.drawable.art_first_memory else R.drawable.art_no_results)
         binding.emptyTitle.text = if (cachedPeople.isEmpty()) "روزهای قشنگ از اینجا شروع می‌شوند" else "مناسبتی پیدا نشد"
         binding.emptyAdd.visibility = if (cachedPeople.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
         binding.peopleList.visibility = if (filtered.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-        binding.emptyState.text = if (cachedPeople.isEmpty()) "اولین مناسبت را ثبت کنید تا هیچ روز مهمی از یاد نرود." else "عبارت جست‌وجو یا دسته‌بندی را تغییر دهید."
-        adapter.submitList(sortPeopleByBirthday(filtered, PersianCalendarUtils.getTodayJalali()))
+        binding.emptyState.text = if (cachedPeople.isEmpty()) "اولین مناسبت را ثبت کنید تا هیچ روز مهمی از یاد نرود." else "عبارت جست‌وجو یا فیلترها را تغییر دهید."
+        adapter.submitList(sorted)
     }
 
     private fun showEditor(person: Person?) {

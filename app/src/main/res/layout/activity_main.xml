@@ -15,20 +15,24 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
         <EditText android:id="@+id/searchPeople" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:layout_marginTop="8dp" android:hint="جست‌وجوی نام" android:inputType="text" android:singleLine="true" android:minHeight="48dp" android:background="@drawable/bg_search" android:paddingHorizontal="16dp" android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary" android:drawableStart="@drawable/ic_search" android:drawablePadding="10dp" />
-        <com.google.android.material.chip.ChipGroup
-            android:id="@+id/filterCategories"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
-            android:layout_marginTop="6dp"
-            android:paddingBottom="2dp"
-            android:layoutDirection="rtl"
-            app:singleLine="false"
-            app:singleSelection="true"
-            app:selectionRequired="true"
-            app:chipSpacingHorizontal="6dp"
-            app:chipSpacingVertical="2dp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="16dp" android:layout_marginTop="8dp" android:layout_marginBottom="4dp" android:gravity="top" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/filterCategory" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="52dp"  android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="10dp" android:paddingVertical="7dp" android:background="@drawable/bg_home_filter" android:foreground="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_group" android:importantForAccessibility="no"/>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="7dp" android:layout_marginEnd="3dp">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="دسته‌بندی" android:textColor="@color/text_secondary" android:textSize="11sp"/>
+                <TextView android:id="@+id/filterCategoryValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="همه" android:textColor="@color/purple_700" android:textStyle="bold" android:textSize="13sp"/>
+            </LinearLayout>
+            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_expand_greet" android:importantForAccessibility="no"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/filterOccasion" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="52dp" android:layout_marginStart="8dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="10dp" android:paddingVertical="7dp" android:background="@drawable/bg_home_filter" android:foreground="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_calendar" android:importantForAccessibility="no"/>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="7dp" android:layout_marginEnd="3dp">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="نوع مناسبت" android:textColor="@color/text_secondary" android:textSize="11sp"/>
+                <TextView android:id="@+id/filterOccasionValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="همه" android:textColor="@color/purple_700" android:textStyle="bold" android:textSize="13sp"/>
+            </LinearLayout>
+            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_expand_greet" android:importantForAccessibility="no"/>
+        </LinearLayout>
+        </LinearLayout>
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="20dp" android:paddingTop="3dp" android:paddingBottom="3dp" android:text="مناسبت‌های من" android:textColor="@color/text_primary" android:textStyle="bold" android:textSize="17sp" />
         <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/peopleList" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:paddingHorizontal="14dp" android:paddingTop="2dp" android:paddingBottom="88dp" />
