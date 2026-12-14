@@ -1,28 +1,93 @@
 name: Android CI
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [main, master, roozyad-ui-refresh]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
+    # Same-repository changes already build on push to the trusted branches.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'roozyad-ui-refresh' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.7"
-      - name: Build debug and release APKs
-        run: gradle build assembleDebug assembleRelease
-      - name: Upload APKs
+          gradle-version: '8.7'
+      - name: Build and test Android
+        run: gradle --no-daemon build assembleDebug assembleRelease
+      - name: Sign release APK and verify certificate
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/roozyad-ui-refresh')
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing required repository secret: $name"
+              exit 1
+            fi
+          done
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/roozyad-signing.XXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$work/release.p12"
+          unset KEYSTORE_BASE64
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          if [[ ! -x "$tools/apksigner" || ! -x "$tools/zipalign" ]]; then
+            echo "::error::Android SDK Build Tools 34.0.0 not found"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/roozyad-artifacts"
+          output="$RUNNER_TEMP/roozyad-artifacts/roozyad-release.apk"
+          "$tools/zipalign" -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$work/aligned.apk"
+          "$tools/apksigner" sign --ks "$work/release.p12" --ks-type PKCS12 \
+            --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD --out "$output" "$work/aligned.apk"
+          unset KEYSTORE_PASSWORD KEY_PASSWORD KEY_ALIAS
+          report="$("$tools/apksigner" verify --verbose --print-certs "$output")"
+          actual="$(printf '%s\n' "$report" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          expected="9666f5bddadffe8f58b7553f33534ce1c664ba723098a236bff8fc86e6ee517d"
+          if [[ "$actual" != "$expected" ]]; then
+            rm -f "$output"
+            echo "::error::Release certificate does not match the previously supplied keystore fingerprint."
+            exit 1
+          fi
+          "$tools/zipalign" -c 4 "$output"
+          echo "Release APK signature verified against configured certificate fingerprint."
+      - name: Upload signed release APK
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/roozyad-ui-refresh')
         uses: actions/upload-artifact@v4
         with:
-          name: tavalodyad-apks
-          path: app/build/outputs/apk/**/*.apk
+          name: roozyad-release-signed
+          path: ${{ runner.temp }}/roozyad-artifacts/roozyad-release.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload preview APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: roozyad-preview
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
