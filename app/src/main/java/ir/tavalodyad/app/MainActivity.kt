@@ -8,8 +8,6 @@ import android.net.Uri
 import com.farsitel.bazaar.IUpdateCheckService
 import androidx.activity.OnBackPressedCallback
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -20,8 +18,6 @@ import ir.tavalodyad.app.data.AppDatabase
 import ir.tavalodyad.app.data.Person
 import ir.tavalodyad.app.data.Categories
 import androidx.core.widget.doAfterTextChanged
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
 import ir.tavalodyad.app.databinding.ActivityMainBinding
 import ir.tavalodyad.app.ui.AddEditPersonDialogFragment
 import ir.tavalodyad.app.ui.PersonAdapter
@@ -44,6 +40,8 @@ class MainActivity : AppCompatActivity() {
     private var greetingPeople: List<Person> = emptyList()
     private var lastBackPressTime = 0L
     private var selectedCategory = Categories.ALL
+    private var selectedOccasion: String? = null
+    private var anniversariesOnly = false
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) BirthdayReminderWorker.checkNow(this)
@@ -57,6 +55,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        delegate.localNightMode = androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
         super.onCreate(savedInstanceState)
         BirthdayReminderWorker.schedule(this)
         if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -68,18 +67,37 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
         setSupportActionBar(binding.toolbar)
         supportActionBar?.title = getString(ir.tavalodyad.app.R.string.app_name)
+        supportFragmentManager.setFragmentResultListener(AddEditPersonDialogFragment.RESULT_KEY, this) { _, result ->
+            val edited = Person(
+                id = result.getLong("id"), name = result.getString("name").orEmpty(),
+                jYear = result.getInt("year"), jMonth = result.getInt("month"), jDay = result.getInt("day"),
+                note = result.getString("note"), category = result.getString("category", "سایر"),
+                occasion = result.getString("occasion", "تولد")
+            )
+            lifecycleScope.launch(Dispatchers.IO) { if (edited.id == 0L) dao.insert(edited) else dao.update(edited) }
+        }
         adapter = PersonAdapter(::showEditor, ::confirmDelete)
         binding.peopleList.layoutManager = LinearLayoutManager(this)
         binding.peopleList.adapter = adapter
         binding.addButton.setOnClickListener { showEditor(null) }
-        setupCategoryFilters()
+        binding.emptyAdd.setOnClickListener { showEditor(null) }
+        selectedCategory = savedInstanceState?.getString("filter_category") ?: Categories.ALL
+        selectedOccasion = savedInstanceState?.getString("filter_occasion")
+        anniversariesOnly = savedInstanceState?.getBoolean("filter_anniversaries") ?: false
+        setupHomeFilters()
         binding.searchPeople.doAfterTextChanged { renderList() }
         val t = PersianCalendarUtils.getTodayJalali()
         val dow = arrayOf("دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه", "یکشنبه")[java.time.LocalDate.now().dayOfWeek.value - 1]
         supportActionBar?.subtitle = "امروز: $dow ${PersianCalendarUtils.formatJalali(t.first, t.second, t.third)}"
         setupGreeting()
+        val restoredTab = savedInstanceState?.getInt("selected_tab", R.id.nav_birthdays) ?: R.id.nav_birthdays
+        binding.bottomNav.selectedItemId = restoredTab
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (binding.bottomNav.selectedItemId != R.id.nav_birthdays) {
+                    binding.bottomNav.selectedItemId = R.id.nav_birthdays
+                    return
+                }
                 val now = System.currentTimeMillis()
                 if (now - lastBackPressTime < 2000) {
                     finish()
@@ -98,17 +116,35 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("selected_tab", binding.bottomNav.selectedItemId)
+        outState.putString("filter_category", selectedCategory)
+        outState.putString("filter_occasion", selectedOccasion)
+        outState.putBoolean("filter_anniversaries", anniversariesOnly)
+        super.onSaveInstanceState(outState)
+    }
+
     private val bazaarPackage = "com.farsitel.bazaar"
     private val storeAppId = "ir.tavalodyad.app"
     private var updateConnection: ServiceConnection? = null
     private var updateChecked = false
+    private var updateDialog: AlertDialog? = null
+    private val storeUrl get() = "https://cafebazaar.ir/app/$storeAppId"
 
     override fun onResume() {
         super.onResume()
         if (updateChecked || packageName != storeAppId) return
         updateChecked = true
         val connection = object : ServiceConnection {
-            override fun onServiceDisconnected(name: ComponentName) = Unit
+            override fun onServiceDisconnected(name: ComponentName) {
+                if (updateConnection === this) releaseUpdateService()
+            }
+            override fun onNullBinding(name: ComponentName) {
+                if (updateConnection === this) releaseUpdateService()
+            }
+            override fun onBindingDied(name: ComponentName) {
+                if (updateConnection === this) releaseUpdateService()
+            }
             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
                 val current = this
                 lifecycleScope.launch {
@@ -116,15 +152,17 @@ class MainActivity : AppCompatActivity() {
                         try { IUpdateCheckService.Stub.asInterface(binder).getVersionCode(storeAppId) }
                         catch (_: android.os.RemoteException) { -1L }
                         catch (_: SecurityException) { -1L }
+                        catch (_: RuntimeException) { -1L }
                     }
                     if (updateConnection !== current) return@launch
                     releaseUpdateService()
-                    val prefs = getSharedPreferences("store_updates", MODE_PRIVATE)
-                    if (!isFinishing && latest > BuildConfig.VERSION_CODE && latest > prefs.getLong("dismissed", 0L)) {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setMessage("نسخهٔ جدید روزیاد آماده‌ست.")
-                            .setPositiveButton("مشاهده در بازار") { _, _ -> openBazaar() }
-                            .setNegativeButton("فعلاً نه") { _, _ -> prefs.edit().putLong("dismissed", latest).apply() }
+                    if (!isFinishing && !isDestroyed && latest > BuildConfig.VERSION_CODE && updateDialog?.isShowing != true) {
+                        updateDialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this@MainActivity)
+                            .setTitle("روزیاد تازه‌تر شده!")
+                            .setIcon(R.drawable.ic_update)
+                            .setMessage("نسخهٔ جدید روزیاد منتشر شده است. برای دریافت امکانات و بهبودهای تازه، برنامه را به‌روزرسانی کنید.")
+                            .setPositiveButton("به‌روزرسانی") { _, _ -> openBazaar() }
+                            .setNegativeButton("بعداً", null)
                             .show()
                     }
                 }
@@ -132,39 +170,52 @@ class MainActivity : AppCompatActivity() {
         }
         val intent = Intent("com.farsitel.bazaar.service.UpdateCheckService.BIND").setPackage(bazaarPackage)
         try { if (bindService(intent, connection, BIND_AUTO_CREATE)) updateConnection = connection }
-        catch (_: SecurityException) { /* Bazaar unavailable; reminders remain local. */ }
+        catch (_: RuntimeException) { /* Store unavailable; offline features remain local. */ }
     }
 
     private fun releaseUpdateService() {
-        updateConnection?.let { unbindService(it) }
+        val connection = updateConnection ?: return
         updateConnection = null
+        try { unbindService(connection) } catch (_: IllegalArgumentException) { }
     }
 
     override fun onStop() {
         releaseUpdateService()
+        updateDialog?.dismiss()
+        updateDialog = null
         updateChecked = false
         super.onStop()
     }
 
     private fun openBazaar() {
-        val page = Uri.parse("https://cafebazaar.ir/app/$storeAppId")
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, page))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("bazaar://details?id=$storeAppId")).setPackage(bazaarPackage))
+            return
+        } catch (_: android.content.ActivityNotFoundException) {
+        } catch (_: SecurityException) { }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(storeUrl)))
         } catch (_: android.content.ActivityNotFoundException) {
             toast("بازار یا مرورگر در دسترس نیست.")
+        } catch (_: SecurityException) {
+            toast("باز کردن صفحهٔ بازار امکان‌پذیر نیست.")
         }
     }
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add(Menu.NONE, 1, 0, "پشتیبان در حافظه یا فایل")
-        menu.add(Menu.NONE, 3, 1, "پشتیبان در Google Drive")
-        menu.add(Menu.NONE, 2, 2, "بازیابی پشتیبان")
-        menu.add(Menu.NONE, 4, 3, "بازیابی از Google Drive")
-        menu.add(Menu.NONE, 5, 4, "تنظیمات یادآوری")
-        menu.add(Menu.NONE, 6, 5, "روزیاد در کافه بازار").setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
-        return true
+    private fun shareApp() {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "روزیاد")
+            putExtra(Intent.EXTRA_TEXT, "با روزیاد، روزهای مهم زندگی عزیزانت را فراموش نکن!\n$storeUrl")
+        }
+        try {
+            startActivity(Intent.createChooser(intent, "اشتراک‌گذاری روزیاد"))
+        } catch (_: android.content.ActivityNotFoundException) {
+            toast("برنامه‌ای برای اشتراک‌گذاری در دسترس نیست.")
+        }
     }
-    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+
+    private fun performSettingsAction(action: Int): Boolean = when (action) {
         1 -> { backupLauncher.launch("tavalodyad-backup.json"); true }
         3 -> {
             AlertDialog.Builder(this)
@@ -187,7 +238,7 @@ class MainActivity : AppCompatActivity() {
                 .show()
             true
         }
-        else -> super.onOptionsItemSelected(item)
+        else -> false
     }
 
     private fun showReminderSettings() {
@@ -246,122 +297,299 @@ class MainActivity : AppCompatActivity() {
         binding.bottomNav.inflateMenu(R.menu.bottom_nav)
         binding.bottomNav.setOnItemSelectedListener { item ->
             val greet = item.itemId == R.id.nav_greet
+            val home = item.itemId == R.id.nav_birthdays
+            val settings = item.itemId == R.id.nav_settings
             binding.greetPage.visibility = if (greet) android.view.View.VISIBLE else android.view.View.GONE
-            binding.birthdaysPage.visibility = if (greet) android.view.View.GONE else android.view.View.VISIBLE
-            binding.addButton.visibility = if (greet) android.view.View.GONE else android.view.View.VISIBLE
+            binding.birthdaysPage.visibility = if (home) android.view.View.VISIBLE else android.view.View.GONE
+            binding.settingsPage.visibility = if (settings) android.view.View.VISIBLE else android.view.View.GONE
+            binding.addButton.visibility = if (home) android.view.View.VISIBLE else android.view.View.GONE
+            supportActionBar?.title = when {
+                greet -> "پیام مناسبت"
+                settings -> "امکانات روزیاد"
+                else -> getString(R.string.app_name)
+            }
             true
         }
-        binding.greetTemplate.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
-            GreetingMessages.templates.indices.map { "پیام ${PersianCalendarUtils.toPersianDigits(it + 1)}" })
-        val refresh = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) = updatePreview()
-            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        binding.settingsReminder.setOnClickListener { performSettingsAction(5) }
+        binding.settingsBackup.setOnClickListener { performSettingsAction(1) }
+        binding.settingsBackupDrive.setOnClickListener { performSettingsAction(3) }
+        binding.settingsRestore.setOnClickListener { performSettingsAction(2) }
+        binding.settingsRestoreDrive.setOnClickListener { performSettingsAction(4) }
+        binding.settingsStore.setOnClickListener { openBazaar() }
+        binding.settingsShare.setOnClickListener { shareApp() }
+        binding.settingsVersion.text = "نسخهٔ ${BuildConfig.VERSION_NAME}"
+        binding.greetPerson.setOnClickListener { chooseGreetingPerson() }
+        binding.greetTemplate.setOnClickListener { chooseGreetingTemplate() }
+        binding.greetPreview.doAfterTextChanged {
+            binding.greetLength.text = "${PersianCalendarUtils.toPersianDigits(it?.length ?: 0)} نویسه"
+            updateGreetingActions()
         }
-        binding.greetPerson.onItemSelectedListener = refresh
-        binding.greetTemplate.onItemSelectedListener = refresh
         binding.btnCopy.setOnClickListener {
+            if (currentMessage().isBlank()) return@setOnClickListener
             val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("greeting", currentMessage()))
             toast("پیام کپی شد")
         }
+        binding.btnShareGreeting.setOnClickListener { sendTo(null) }
         binding.btnWhatsapp.setOnClickListener { sendTo("com.whatsapp") }
         binding.btnTelegram.setOnClickListener { sendTo("org.telegram.messenger") }
+        refreshGreeting()
     }
+
+    private var greetingPersonId: Long? = null
+    private var greetingTemplateIndex = 0
     private var lastKey = ""
     private fun currentMessage(): String = binding.greetPreview.text?.toString().orEmpty()
-    private fun updatePreview() {
-        if (greetingPeople.isEmpty()) { lastKey = ""; binding.greetPreview.setText("ابتدا یک مناسبت ثبت کنید."); return }
-        val p = greetingPeople.getOrNull(binding.greetPerson.selectedItemPosition) ?: return
-        val t = binding.greetTemplate.selectedItemPosition.coerceAtLeast(0)
-        val key = "${p.id}|${p.name}|${p.occasion}|$t"
-        if (key == lastKey) return // keep user's edits
-        lastKey = key
-        val texts = when (p.occasion) {
-            "تولد" -> GreetingMessages.templates
-            "سالگرد درگذشت" -> listOf("در سالگرد درگذشت {name}، یادش را گرامی می‌داریم.", "یاد و خاطرهٔ {name} همیشه با ماست.")
-            "سالگرد ازدواج", "سالگرد نامزدی", "سالگرد عقد" -> listOf("{name} عزیز، ${p.occasion}ت مبارک!", "{name} جان، به مناسبت ${p.occasion} برایتان شادی و خوشبختی آرزو می‌کنم.")
-            else -> listOf("به یاد ${p.occasion} · {name}", "{name} عزیز، امروز به مناسبت ${p.occasion} به یادت هستم.")
-        }
-        if (binding.greetTemplate.count != texts.size) {
-            binding.greetTemplate.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, texts.indices.map { "پیام ${PersianCalendarUtils.toPersianDigits(it + 1)}" })
-        }
-        binding.greetPreview.setText(texts[binding.greetTemplate.selectedItemPosition.coerceIn(texts.indices)].replace("{name}", p.name))
+    private fun selectedGreetingPerson(): Person? = greetingPeople.firstOrNull { it.id == greetingPersonId }
+    private fun updateGreetingActions() {
+        val enabled = selectedGreetingPerson() != null && currentMessage().isNotBlank()
+        listOf(binding.btnCopy, binding.btnShareGreeting, binding.btnWhatsapp, binding.btnTelegram).forEach { it.isEnabled = enabled }
     }
-    private fun sendTo(pkg: String) {
-        if (greetingPeople.isEmpty()) { toast("ابتدا یک مناسبت ثبت کنید"); return }
-        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, currentMessage())
+
+    private data class GreetingChoice(val title: String, val detail: String)
+    private fun showGreetingChoices(title: String, rows: List<GreetingChoice>, selected: Int, onChoose: (Int) -> Unit) {
+        fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
+        val list = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(16), dp(6), dp(16), dp(6))
         }
-        try { startActivity(android.content.Intent(intent).setPackage(pkg)) }
-        catch (e: Exception) { startActivity(android.content.Intent.createChooser(intent, "ارسال تبریک")) }
+        val scroll = android.widget.ScrollView(this).apply {
+            addView(list)
+            isFillViewport = false
+        }
+        val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(title).setView(scroll).setNegativeButton("انصراف", null).create()
+        rows.forEachIndexed { index, choice ->
+            val checked = index == selected
+            val row = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(12), dp(12), dp(12))
+                minimumHeight = dp(70)
+                setBackgroundResource(if (checked) R.drawable.bg_greet_selector else R.drawable.bg_search)
+                isClickable = true
+                isFocusable = true
+                isSelected = checked
+                contentDescription = choice.title + "، " + choice.detail + if (checked) "، انتخاب شده" else ""
+            }
+            val texts = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+            texts.addView(android.widget.TextView(this).apply {
+                text = choice.title; textSize = 16f
+                setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.text_primary))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            texts.addView(android.widget.TextView(this).apply {
+                text = choice.detail; textSize = 14f
+                setPadding(0, dp(5), 0, 0)
+                setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.text_secondary))
+            })
+            row.addView(texts, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+            if (checked) row.addView(android.widget.ImageView(this).apply {
+                setImageResource(R.drawable.ic_check)
+                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, android.widget.LinearLayout.LayoutParams(dp(24), dp(24)))
+            list.addView(row, android.widget.LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            row.setOnClickListener { dialog.dismiss(); onChoose(index) }
+        }
+        dialog.show()
+    }
+
+    private fun chooseGreetingPerson() {
+        if (greetingPeople.isEmpty()) return
+        val people = greetingPeople.toList()
+        showGreetingChoices("انتخاب گیرنده", people.map { GreetingChoice(it.name, "${it.occasion} · ${it.category}") },
+            people.indexOfFirst { it.id == greetingPersonId }) { index ->
+            val chosen = people[index]
+            if (greetingPersonId != chosen.id) {
+                greetingPersonId = chosen.id
+                greetingTemplateIndex = 0
+                refreshGreeting()
+            }
+        }
+    }
+
+    private fun greetingChoices(p: Person): List<GreetingChoice> {
+        return when (p.occasion) {
+            "تولد" -> GreetingMessages.templates.mapIndexed { index, message ->
+                GreetingChoice(listOf("صمیمی و گرم", "شاد و دوستانه", "احساسی", "کوتاه و دلنشین", "رسمی و محترمانه", "خودمانی")[index], message)
+            }
+            "سالگرد درگذشت" -> listOf(
+                GreetingChoice("گرامیداشت", "در سالگرد درگذشت {name}، یادش را گرامی می‌داریم."),
+                GreetingChoice("یاد و خاطره", "یاد و خاطرهٔ {name} همیشه با ماست."),
+                GreetingChoice("همدلی", "در این روز، با مهر به یاد {name} هستیم و برای عزیزانش آرامش آرزو می‌کنیم."))
+            "سالگرد ازدواج", "سالگرد نامزدی", "سالگرد عقد" -> listOf(
+                GreetingChoice("صمیمی", "{name} عزیز، ${p.occasion} مبارک!"),
+                GreetingChoice("عاشقانه", "{name} جان، به مناسبت ${p.occasion} برایتان روزهایی سرشار از عشق و خوشبختی آرزو می‌کنم."),
+                GreetingChoice("رسمی", "${p.occasion} را به {name} گرامی تبریک می‌گویم و برایتان آرامش و شادی آرزو دارم."))
+            else -> listOf(
+                GreetingChoice("کوتاه", "به یاد ${p.occasion} · {name}"),
+                GreetingChoice("صمیمی", "{name} عزیز، امروز به مناسبت ${p.occasion} به یادت هستم."))
+        }.map { it.copy(detail = it.detail.replace("{name}", p.name)) }
+    }
+
+    private fun chooseGreetingTemplate() {
+        val person = selectedGreetingPerson() ?: return
+        val options = greetingChoices(person)
+        showGreetingChoices("انتخاب سبک پیام", options, greetingTemplateIndex) { index ->
+            if (selectedGreetingPerson()?.id == person.id && index != greetingTemplateIndex) {
+                greetingTemplateIndex = index
+                refreshGreeting()
+            }
+        }
+    }
+
+    private fun refreshGreeting() {
+        val person = selectedGreetingPerson()
+        val enabled = person != null
+        listOf(binding.greetPerson, binding.greetTemplate, binding.greetPreview).forEach { it.isEnabled = enabled }
+        binding.greetPersonTitle.text = person?.name ?: "هنوز گیرنده‌ای ندارید"
+        binding.greetPersonDetail.text = person?.let { "${it.occasion} · ${it.category}" } ?: "ابتدا یک مناسبت ثبت کنید"
+        if (person == null) {
+            lastKey = ""
+            binding.greetTemplateTitle.text = "انتخاب سبک پیام"
+            binding.greetTemplateDetail.text = "پس از انتخاب گیرنده"
+            binding.greetPreview.setText("")
+            updateGreetingActions()
+            return
+        }
+        val choices = greetingChoices(person)
+        greetingTemplateIndex = greetingTemplateIndex.coerceIn(choices.indices)
+        val choice = choices[greetingTemplateIndex]
+        binding.greetTemplateTitle.text = choice.title
+        binding.greetTemplateDetail.text = "${PersianCalendarUtils.toPersianDigits(choices.size)} سبک پیام آماده"
+        val key = "${person.id}|${person.name}|${person.occasion}|$greetingTemplateIndex"
+        if (key != lastKey) {
+            lastKey = key
+            binding.greetPreview.setText(choice.detail)
+        }
+        updateGreetingActions()
+    }
+
+    private fun sendTo(pkg: String?) {
+        if (selectedGreetingPerson() == null || currentMessage().isBlank()) return
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, currentMessage())
+        }
+        val chooser = Intent.createChooser(intent, "اشتراک‌گذاری پیام")
+        if (pkg == null) {
+            startActivity(chooser)
+        } else {
+            try { startActivity(Intent(intent).setPackage(pkg)) }
+            catch (_: android.content.ActivityNotFoundException) { startActivity(chooser) }
+        }
     }
 
     private fun render(people: List<Person>) {
         val today = PersianCalendarUtils.getTodayJalali()
         val sorted = sortPeopleByBirthday(people, today)
-        val sel = binding.greetPerson.selectedItemPosition
         greetingPeople = sorted.map { it.person }
-        val names = greetingPeople.map { "${it.name} · ${it.occasion}" }
-        listOf(binding.greetPerson, binding.greetTemplate, binding.btnCopy, binding.btnWhatsapp, binding.btnTelegram, binding.greetPreview).forEach { it.isEnabled = names.isNotEmpty() }
+        if (selectedGreetingPerson() == null) {
+            greetingPersonId = greetingPeople.firstOrNull()?.id
+            greetingTemplateIndex = 0
+        }
         cachedPeople = sorted.map { it.person }
         renderList()
-        binding.greetPerson.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
-        if (sel in names.indices) binding.greetPerson.setSelection(sel)
-        updatePreview()
+        refreshGreeting()
+    }
+
+    private fun normalizeFilter(value: String): String =
+        value.replace('ي', 'ی').replace('ك', 'ک').replace("\u200c", "").trim()
+
+    private fun isAnniversary(value: String): Boolean = normalizeFilter(value).contains("سالگرد")
+
+    private fun setupHomeFilters() {
+        binding.filterCategory.setOnClickListener {
+            val categories = (Categories.values + cachedPeople.map { it.category }).distinct()
+            val values = listOf(Categories.ALL) + categories.filter { it != Categories.ALL }
+            val choices = values.map { if (it == Categories.ALL) "همه دسته‌بندی‌ها" else it }.toTypedArray()
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("فیلتر دسته‌بندی")
+                .setSingleChoiceItems(choices, values.indexOf(selectedCategory)) { dialog, index ->
+                    selectedCategory = values[index]
+                    dialog.dismiss()
+                    renderList()
+                    binding.peopleList.scrollToPosition(0)
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+        }
+        binding.filterOccasion.setOnClickListener {
+            // Derive exact choices from stored records, including user-defined occasions.
+            val types = cachedPeople.map { it.occasion }.filter { it.isNotBlank() }.distinct().sortedWith(
+                java.text.Collator.getInstance(java.util.Locale.forLanguageTag("fa"))
+            )
+            val labels = listOf("همه مناسبت‌ها", "همه سالگردها") + types
+            val checked = when {
+                anniversariesOnly -> 1
+                selectedOccasion == null -> 0
+                else -> types.indexOf(selectedOccasion).let { if (it >= 0) it + 2 else -1 }
+            }
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("فیلتر نوع مناسبت")
+                .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, index ->
+                    anniversariesOnly = index == 1
+                    selectedOccasion = if (index >= 2) types[index - 2] else null
+                    dialog.dismiss()
+                    renderList()
+                    binding.peopleList.scrollToPosition(0)
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+        }
+        updateHomeFilterLabels()
+    }
+
+    private fun updateHomeFilterLabels() {
+        val category = if (selectedCategory == Categories.ALL) "همه" else selectedCategory
+        val occasion = if (anniversariesOnly) "همه سالگردها" else selectedOccasion ?: "همه"
+        binding.filterCategoryValue.text = category
+        binding.filterOccasionValue.text = occasion
+        binding.filterCategory.contentDescription = "فیلتر دسته‌بندی: $category"
+        binding.filterOccasion.contentDescription = "فیلتر نوع مناسبت: $occasion"
+        binding.filterCategory.isSelected = selectedCategory != Categories.ALL
+        binding.filterOccasion.isSelected = anniversariesOnly || selectedOccasion != null
+    }
+
+    private fun renderList() {
+        val query = normalizeFilter(binding.searchPeople.text?.toString().orEmpty())
+        val filtered = cachedPeople.filter { person ->
+            normalizeFilter(person.name).contains(query, ignoreCase = true) &&
+                (selectedCategory == Categories.ALL || person.category == selectedCategory) &&
+                when {
+                    anniversariesOnly -> isAnniversary(person.occasion)
+                    selectedOccasion != null -> person.occasion == selectedOccasion
+                    else -> true
+                }
+        }
+        updateHomeFilterLabels()
+        val sorted = sortPeopleByBirthday(filtered, PersianCalendarUtils.getTodayJalali())
         val next = sorted.firstOrNull()
         if (next == null) {
-            binding.nearestName.text = "هنوز مناسبتی ثبت نشده"
-            binding.nearestDetails.text = "با دکمهٔ + اولین مناسبت را اضافه کنید"
+            binding.nearestName.text = if (cachedPeople.isEmpty()) "هنوز مناسبتی ثبت نشده" else "مناسبتی پیدا نشد"
+            binding.nearestDetails.text = if (cachedPeople.isEmpty()) "با دکمهٔ + اولین مناسبت را اضافه کنید" else "جست‌وجو یا فیلتر را تغییر دهید"
         } else {
             binding.nearestName.text = next.person.name
             val countdown = if (next.daysLeft == 0L) "امروز: ${next.person.occasion}" else "${PersianCalendarUtils.toPersianDigits(next.daysLeft)} روز تا ${next.person.occasion}"
             binding.nearestDetails.text = "${PersianCalendarUtils.formatJalali(next.person.jYear, next.person.jMonth, next.person.jDay)}  •  $countdown"
         }
-    }
-
-    private fun setupCategoryFilters() {
-        (listOf(Categories.ALL) + Categories.values).forEach { category ->
-            val chip = Chip(this).apply {
-                id = android.view.View.generateViewId()
-                text = if (category == Categories.ALL) "همه" else category
-                tag = category
-                isCheckable = true
-                isCheckedIconVisible = false
-                val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-                val purple = androidx.core.content.ContextCompat.getColor(context, R.color.purple_700)
-                val white = androidx.core.content.ContextCompat.getColor(context, android.R.color.white)
-                chipBackgroundColor = android.content.res.ColorStateList(states, intArrayOf(purple, white))
-                setTextColor(android.content.res.ColorStateList(states, intArrayOf(white, purple)))
-                chipStrokeColor = android.content.res.ColorStateList(states, intArrayOf(purple, androidx.core.content.ContextCompat.getColor(context, R.color.card_stroke)))
-                chipStrokeWidth = resources.displayMetrics.density
-                minHeight = (40 * resources.displayMetrics.density).toInt()
-            }
-            binding.filterCategories.addView(chip)
-            if (category == selectedCategory) chip.isChecked = true
-        }
-        binding.filterCategories.setOnCheckedStateChangeListener { group: ChipGroup, checkedIds: List<Int> ->
-            val chip = checkedIds.firstOrNull()?.let { group.findViewById<Chip>(it) }
-            selectedCategory = chip?.tag as? String ?: Categories.ALL
-            renderList()
-        }
-    }
-
-    private fun renderList() {
-        val query = binding.searchPeople.text?.toString()?.trim().orEmpty().replace('ي', 'ی').replace('ك', 'ک')
-        val category = selectedCategory
-        val filtered = cachedPeople.filter { person ->
-            person.name.replace('ي', 'ی').replace('ك', 'ک').contains(query, ignoreCase = true) && (category == Categories.ALL || person.category == category)
-        }
-        binding.emptyState.visibility = if (filtered.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+        binding.emptyPanel.visibility = if (filtered.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+        binding.emptyArtwork.setImageResource(if (cachedPeople.isEmpty()) R.drawable.art_first_memory else R.drawable.art_no_results)
+        binding.emptyTitle.text = if (cachedPeople.isEmpty()) "روزهای قشنگ از اینجا شروع می‌شوند" else "مناسبتی پیدا نشد"
+        binding.emptyAdd.visibility = if (cachedPeople.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
         binding.peopleList.visibility = if (filtered.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-        binding.emptyState.text = if (cachedPeople.isEmpty()) "هنوز کسی را اضافه نکرده‌اید.\nبرای ثبت اولین مناسبت، دکمهٔ + را بزنید." else "موردی پیدا نشد"
-        adapter.submitList(sortPeopleByBirthday(filtered, PersianCalendarUtils.getTodayJalali()))
+        binding.emptyState.text = if (cachedPeople.isEmpty()) "اولین مناسبت را ثبت کنید تا هیچ روز مهمی از یاد نرود." else "عبارت جست‌وجو یا فیلترها را تغییر دهید."
+        adapter.submitList(sorted)
     }
 
     private fun showEditor(person: Person?) {
-        AddEditPersonDialogFragment().configure(person, cachedPeople.map { it.occasion }.distinct()) { edited ->
-            lifecycleScope.launch(Dispatchers.IO) { if (edited.id == 0L) dao.insert(edited) else dao.update(edited) }
-        }.show(supportFragmentManager, "person-editor")
+        if (supportFragmentManager.findFragmentByTag("person-editor") == null)
+            AddEditPersonDialogFragment.newInstance(person, cachedPeople.map { it.occasion }.distinct())
+                .show(supportFragmentManager, "person-editor")
     }
     private fun confirmDelete(person: Person) {
         AlertDialog.Builder(this).setMessage("«${person.name}» حذف شود؟")

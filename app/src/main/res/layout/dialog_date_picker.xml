@@ -19,5 +19,5 @@
     </FrameLayout>
 
     <com.google.android.material.button.MaterialButton android:id="@+id/pickOk" android:layout_width="match_parent" android:layout_height="52dp"
-        android:layout_marginTop="14dp" android:text="تأیید" app:cornerRadius="16dp" app:backgroundTint="@color/purple_700" />
+        android:layout_marginTop="14dp" android:text="تأیید" android:textColor="@color/on_primary" app:cornerRadius="16dp" app:backgroundTint="@color/purple_700" />
 </LinearLayout>

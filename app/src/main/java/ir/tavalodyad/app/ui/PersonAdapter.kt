@@ -26,15 +26,31 @@ class PersonAdapter(
     inner class PersonHolder(private val binding: ItemPersonBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(info: BirthdayInfo) {
             val p = info.person
-            binding.personName.text = "${p.name}  ·  ${p.category}"
-            binding.personDate.text = PersianCalendarUtils.formatJalali(p.jYear, p.jMonth, p.jDay)
+            binding.personIcon.setImageResource(OccasionAppearance.icon(p.occasion))
+            binding.personName.text = p.name
+            binding.personCategory.text = p.category
+            binding.personDate.text = buildString {
+                append(PersianCalendarUtils.formatJalali(p.jYear, p.jMonth, p.jDay))
+                if (p.occasion == "تولد") append("  ·  سن جدید: ${PersianCalendarUtils.toPersianDigits(info.turningAge)} سالگی")
+            }
             binding.personDays.text = if (info.daysLeft == 0L) "امروز: ${p.occasion}" else "${PersianCalendarUtils.toPersianDigits(info.daysLeft)} روز تا ${p.occasion}"
-            binding.personAge.visibility = if (p.occasion == "تولد") View.VISIBLE else View.GONE
-            binding.personAge.text = "سن جدید: ${PersianCalendarUtils.toPersianDigits(info.turningAge)} سالگی"
             binding.personNote.text = p.note.orEmpty()
             binding.personNote.visibility = if (p.note.isNullOrBlank()) View.GONE else View.VISIBLE
-            binding.personEdit.setOnClickListener { onEdit(p) }
-            binding.personDelete.setOnClickListener { onDelete(p) }
+            binding.personActions.contentDescription = "گزینه‌های مناسبت ${p.name}"
+            binding.personActions.setOnClickListener { anchor ->
+                val menu = androidx.appcompat.widget.PopupMenu(anchor.context, anchor)
+                menu.menu.add(0, 1, 0, "ویرایش مناسبت")
+                menu.menu.add(0, 2, 1, "حذف مناسبت")
+                menu.setOnMenuItemClickListener { item ->
+                    when (item.itemId) {
+                        1 -> { onEdit(p); true }
+                        2 -> { onDelete(p); true }
+                        else -> false
+                    }
+                }
+                menu.show()
+            }
+            binding.root.setOnClickListener { onEdit(p) }
         }
     }
 }
