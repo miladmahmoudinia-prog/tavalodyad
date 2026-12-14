@@ -8,8 +8,6 @@ import android.net.Uri
 import com.farsitel.bazaar.IUpdateCheckService
 import androidx.activity.OnBackPressedCallback
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -80,6 +78,10 @@ class MainActivity : AppCompatActivity() {
         setupGreeting()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (binding.bottomNav.selectedItemId != R.id.nav_birthdays) {
+                    binding.bottomNav.selectedItemId = R.id.nav_birthdays
+                    return
+                }
                 val now = System.currentTimeMillis()
                 if (now - lastBackPressTime < 2000) {
                     finish()
@@ -102,13 +104,23 @@ class MainActivity : AppCompatActivity() {
     private val storeAppId = "ir.tavalodyad.app"
     private var updateConnection: ServiceConnection? = null
     private var updateChecked = false
+    private var updateDialog: AlertDialog? = null
+    private val storeUrl get() = "https://cafebazaar.ir/app/$storeAppId"
 
     override fun onResume() {
         super.onResume()
         if (updateChecked || packageName != storeAppId) return
         updateChecked = true
         val connection = object : ServiceConnection {
-            override fun onServiceDisconnected(name: ComponentName) = Unit
+            override fun onServiceDisconnected(name: ComponentName) {
+                if (updateConnection === this) releaseUpdateService()
+            }
+            override fun onNullBinding(name: ComponentName) {
+                if (updateConnection === this) releaseUpdateService()
+            }
+            override fun onBindingDied(name: ComponentName) {
+                if (updateConnection === this) releaseUpdateService()
+            }
             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
                 val current = this
                 lifecycleScope.launch {
@@ -116,15 +128,17 @@ class MainActivity : AppCompatActivity() {
                         try { IUpdateCheckService.Stub.asInterface(binder).getVersionCode(storeAppId) }
                         catch (_: android.os.RemoteException) { -1L }
                         catch (_: SecurityException) { -1L }
+                        catch (_: RuntimeException) { -1L }
                     }
                     if (updateConnection !== current) return@launch
                     releaseUpdateService()
-                    val prefs = getSharedPreferences("store_updates", MODE_PRIVATE)
-                    if (!isFinishing && latest > BuildConfig.VERSION_CODE && latest > prefs.getLong("dismissed", 0L)) {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setMessage("نسخهٔ جدید روزیاد آماده‌ست.")
-                            .setPositiveButton("مشاهده در بازار") { _, _ -> openBazaar() }
-                            .setNegativeButton("فعلاً نه") { _, _ -> prefs.edit().putLong("dismissed", latest).apply() }
+                    if (!isFinishing && !isDestroyed && latest > BuildConfig.VERSION_CODE && updateDialog?.isShowing != true) {
+                        updateDialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this@MainActivity)
+                            .setTitle("روزیاد تازه‌تر شده!")
+                            .setIcon(R.drawable.ic_update)
+                            .setMessage("نسخهٔ جدید روزیاد منتشر شده است. برای دریافت امکانات و بهبودهای تازه، برنامه را به‌روزرسانی کنید.")
+                            .setPositiveButton("به‌روزرسانی") { _, _ -> openBazaar() }
+                            .setNegativeButton("بعداً", null)
                             .show()
                     }
                 }
@@ -132,39 +146,52 @@ class MainActivity : AppCompatActivity() {
         }
         val intent = Intent("com.farsitel.bazaar.service.UpdateCheckService.BIND").setPackage(bazaarPackage)
         try { if (bindService(intent, connection, BIND_AUTO_CREATE)) updateConnection = connection }
-        catch (_: SecurityException) { /* Bazaar unavailable; reminders remain local. */ }
+        catch (_: RuntimeException) { /* Store unavailable; offline features remain local. */ }
     }
 
     private fun releaseUpdateService() {
-        updateConnection?.let { unbindService(it) }
+        val connection = updateConnection ?: return
         updateConnection = null
+        try { unbindService(connection) } catch (_: IllegalArgumentException) { }
     }
 
     override fun onStop() {
         releaseUpdateService()
+        updateDialog?.dismiss()
+        updateDialog = null
         updateChecked = false
         super.onStop()
     }
 
     private fun openBazaar() {
-        val page = Uri.parse("https://cafebazaar.ir/app/$storeAppId")
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, page))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("bazaar://details?id=$storeAppId")).setPackage(bazaarPackage))
+            return
+        } catch (_: android.content.ActivityNotFoundException) {
+        } catch (_: SecurityException) { }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(storeUrl)))
         } catch (_: android.content.ActivityNotFoundException) {
             toast("بازار یا مرورگر در دسترس نیست.")
+        } catch (_: SecurityException) {
+            toast("باز کردن صفحهٔ بازار امکان‌پذیر نیست.")
         }
     }
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add(Menu.NONE, 1, 0, "پشتیبان در حافظه یا فایل")
-        menu.add(Menu.NONE, 3, 1, "پشتیبان در Google Drive")
-        menu.add(Menu.NONE, 2, 2, "بازیابی پشتیبان")
-        menu.add(Menu.NONE, 4, 3, "بازیابی از Google Drive")
-        menu.add(Menu.NONE, 5, 4, "تنظیمات یادآوری")
-        menu.add(Menu.NONE, 6, 5, "روزیاد در کافه بازار").setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
-        return true
+    private fun shareApp() {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "روزیاد")
+            putExtra(Intent.EXTRA_TEXT, "با روزیاد، روزهای مهم زندگی عزیزانت را فراموش نکن!\n$storeUrl")
+        }
+        try {
+            startActivity(Intent.createChooser(intent, "اشتراک‌گذاری روزیاد"))
+        } catch (_: android.content.ActivityNotFoundException) {
+            toast("برنامه‌ای برای اشتراک‌گذاری در دسترس نیست.")
+        }
     }
-    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+
+    private fun performSettingsAction(action: Int): Boolean = when (action) {
         1 -> { backupLauncher.launch("tavalodyad-backup.json"); true }
         3 -> {
             AlertDialog.Builder(this)
@@ -187,7 +214,7 @@ class MainActivity : AppCompatActivity() {
                 .show()
             true
         }
-        else -> super.onOptionsItemSelected(item)
+        else -> false
     }
 
     private fun showReminderSettings() {
@@ -246,11 +273,27 @@ class MainActivity : AppCompatActivity() {
         binding.bottomNav.inflateMenu(R.menu.bottom_nav)
         binding.bottomNav.setOnItemSelectedListener { item ->
             val greet = item.itemId == R.id.nav_greet
+            val home = item.itemId == R.id.nav_birthdays
+            val settings = item.itemId == R.id.nav_settings
             binding.greetPage.visibility = if (greet) android.view.View.VISIBLE else android.view.View.GONE
-            binding.birthdaysPage.visibility = if (greet) android.view.View.GONE else android.view.View.VISIBLE
-            binding.addButton.visibility = if (greet) android.view.View.GONE else android.view.View.VISIBLE
+            binding.birthdaysPage.visibility = if (home) android.view.View.VISIBLE else android.view.View.GONE
+            binding.settingsPage.visibility = if (settings) android.view.View.VISIBLE else android.view.View.GONE
+            binding.addButton.visibility = if (home) android.view.View.VISIBLE else android.view.View.GONE
+            supportActionBar?.title = when {
+                greet -> "پیام مناسبت"
+                settings -> "امکانات روزیاد"
+                else -> getString(R.string.app_name)
+            }
             true
         }
+        binding.settingsReminder.setOnClickListener { performSettingsAction(5) }
+        binding.settingsBackup.setOnClickListener { performSettingsAction(1) }
+        binding.settingsBackupDrive.setOnClickListener { performSettingsAction(3) }
+        binding.settingsRestore.setOnClickListener { performSettingsAction(2) }
+        binding.settingsRestoreDrive.setOnClickListener { performSettingsAction(4) }
+        binding.settingsStore.setOnClickListener { openBazaar() }
+        binding.settingsShare.setOnClickListener { shareApp() }
+        binding.settingsVersion.text = "نسخهٔ ${BuildConfig.VERSION_NAME}"
         binding.greetTemplate.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
             GreetingMessages.templates.indices.map { "پیام ${PersianCalendarUtils.toPersianDigits(it + 1)}" })
         val refresh = object : android.widget.AdapterView.OnItemSelectedListener {

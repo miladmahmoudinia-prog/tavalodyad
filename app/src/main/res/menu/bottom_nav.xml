@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:id="@+id/nav_birthdays" android:icon="@android:drawable/ic_menu_my_calendar" android:title="مناسبت‌ها" />
-    <item android:id="@+id/nav_greet" android:icon="@android:drawable/ic_menu_send" android:title="پیام مناسبت" />
+    <item android:id="@+id/nav_birthdays" android:icon="@drawable/ic_calendar" android:title="مناسبت‌ها"/>
+    <item android:id="@+id/nav_greet" android:icon="@drawable/ic_message" android:title="پیام مناسبت"/>
+    <item android:id="@+id/nav_settings" android:icon="@drawable/ic_settings" android:title="امکانات"/>
 </menu>
