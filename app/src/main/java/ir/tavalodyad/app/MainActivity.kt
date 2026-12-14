@@ -312,63 +312,183 @@ class MainActivity : AppCompatActivity() {
         binding.settingsStore.setOnClickListener { openBazaar() }
         binding.settingsShare.setOnClickListener { shareApp() }
         binding.settingsVersion.text = "نسخهٔ ${BuildConfig.VERSION_NAME}"
-        binding.greetTemplate.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
-            GreetingMessages.templates.indices.map { "پیام ${PersianCalendarUtils.toPersianDigits(it + 1)}" })
-        val refresh = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) = updatePreview()
-            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        binding.greetPerson.setOnClickListener { chooseGreetingPerson() }
+        binding.greetTemplate.setOnClickListener { chooseGreetingTemplate() }
+        binding.greetPreview.doAfterTextChanged {
+            binding.greetLength.text = "${PersianCalendarUtils.toPersianDigits(it?.length ?: 0)} نویسه"
+            updateGreetingActions()
         }
-        binding.greetPerson.onItemSelectedListener = refresh
-        binding.greetTemplate.onItemSelectedListener = refresh
         binding.btnCopy.setOnClickListener {
+            if (currentMessage().isBlank()) return@setOnClickListener
             val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("greeting", currentMessage()))
             toast("پیام کپی شد")
         }
+        binding.btnShareGreeting.setOnClickListener { sendTo(null) }
         binding.btnWhatsapp.setOnClickListener { sendTo("com.whatsapp") }
         binding.btnTelegram.setOnClickListener { sendTo("org.telegram.messenger") }
+        refreshGreeting()
     }
+
+    private var greetingPersonId: Long? = null
+    private var greetingTemplateIndex = 0
     private var lastKey = ""
     private fun currentMessage(): String = binding.greetPreview.text?.toString().orEmpty()
-    private fun updatePreview() {
-        if (greetingPeople.isEmpty()) { lastKey = ""; binding.greetPreview.setText("ابتدا یک مناسبت ثبت کنید."); return }
-        val p = greetingPeople.getOrNull(binding.greetPerson.selectedItemPosition) ?: return
-        val t = binding.greetTemplate.selectedItemPosition.coerceAtLeast(0)
-        val key = "${p.id}|${p.name}|${p.occasion}|$t"
-        if (key == lastKey) return // keep user's edits
-        lastKey = key
-        val texts = when (p.occasion) {
-            "تولد" -> GreetingMessages.templates
-            "سالگرد درگذشت" -> listOf("در سالگرد درگذشت {name}، یادش را گرامی می‌داریم.", "یاد و خاطرهٔ {name} همیشه با ماست.")
-            "سالگرد ازدواج", "سالگرد نامزدی", "سالگرد عقد" -> listOf("{name} عزیز، ${p.occasion}ت مبارک!", "{name} جان، به مناسبت ${p.occasion} برایتان شادی و خوشبختی آرزو می‌کنم.")
-            else -> listOf("به یاد ${p.occasion} · {name}", "{name} عزیز، امروز به مناسبت ${p.occasion} به یادت هستم.")
-        }
-        if (binding.greetTemplate.count != texts.size) {
-            binding.greetTemplate.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, texts.indices.map { "پیام ${PersianCalendarUtils.toPersianDigits(it + 1)}" })
-        }
-        binding.greetPreview.setText(texts[binding.greetTemplate.selectedItemPosition.coerceIn(texts.indices)].replace("{name}", p.name))
+    private fun selectedGreetingPerson(): Person? = greetingPeople.firstOrNull { it.id == greetingPersonId }
+    private fun updateGreetingActions() {
+        val enabled = selectedGreetingPerson() != null && currentMessage().isNotBlank()
+        listOf(binding.btnCopy, binding.btnShareGreeting, binding.btnWhatsapp, binding.btnTelegram).forEach { it.isEnabled = enabled }
     }
-    private fun sendTo(pkg: String) {
-        if (greetingPeople.isEmpty()) { toast("ابتدا یک مناسبت ثبت کنید"); return }
-        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, currentMessage())
+
+    private data class GreetingChoice(val title: String, val detail: String)
+    private fun showGreetingChoices(title: String, rows: List<GreetingChoice>, selected: Int, onChoose: (Int) -> Unit) {
+        fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
+        val list = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(16), dp(6), dp(16), dp(6))
         }
-        try { startActivity(android.content.Intent(intent).setPackage(pkg)) }
-        catch (e: Exception) { startActivity(android.content.Intent.createChooser(intent, "ارسال تبریک")) }
+        val scroll = android.widget.ScrollView(this).apply {
+            addView(list)
+            isFillViewport = false
+        }
+        val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(title).setView(scroll).setNegativeButton("انصراف", null).create()
+        rows.forEachIndexed { index, choice ->
+            val checked = index == selected
+            val row = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(12), dp(12), dp(12))
+                minimumHeight = dp(70)
+                setBackgroundResource(if (checked) R.drawable.bg_greet_selector else R.drawable.bg_search)
+                isClickable = true
+                isFocusable = true
+                isSelected = checked
+                contentDescription = choice.title + "، " + choice.detail + if (checked) "، انتخاب شده" else ""
+            }
+            val texts = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+            texts.addView(android.widget.TextView(this).apply {
+                text = choice.title; textSize = 16f
+                setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.text_primary))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            texts.addView(android.widget.TextView(this).apply {
+                text = choice.detail; textSize = 14f
+                setPadding(0, dp(5), 0, 0)
+                setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.text_secondary))
+            })
+            row.addView(texts, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+            if (checked) row.addView(android.widget.ImageView(this).apply {
+                setImageResource(R.drawable.ic_check)
+                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, android.widget.LinearLayout.LayoutParams(dp(24), dp(24)))
+            list.addView(row, android.widget.LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            row.setOnClickListener { dialog.dismiss(); onChoose(index) }
+        }
+        dialog.show()
+    }
+
+    private fun chooseGreetingPerson() {
+        if (greetingPeople.isEmpty()) return
+        val people = greetingPeople.toList()
+        showGreetingChoices("انتخاب گیرنده", people.map { GreetingChoice(it.name, "${it.occasion} · ${it.category}") },
+            people.indexOfFirst { it.id == greetingPersonId }) { index ->
+            val chosen = people[index]
+            if (greetingPersonId != chosen.id) {
+                greetingPersonId = chosen.id
+                greetingTemplateIndex = 0
+                refreshGreeting()
+            }
+        }
+    }
+
+    private fun greetingChoices(p: Person): List<GreetingChoice> {
+        return when (p.occasion) {
+            "تولد" -> GreetingMessages.templates.mapIndexed { index, message ->
+                GreetingChoice(listOf("صمیمی و گرم", "شاد و دوستانه", "احساسی", "کوتاه و دلنشین", "رسمی و محترمانه", "خودمانی")[index], message)
+            }
+            "سالگرد درگذشت" -> listOf(
+                GreetingChoice("گرامیداشت", "در سالگرد درگذشت {name}، یادش را گرامی می‌داریم."),
+                GreetingChoice("یاد و خاطره", "یاد و خاطرهٔ {name} همیشه با ماست."),
+                GreetingChoice("همدلی", "در این روز، با مهر به یاد {name} هستیم و برای عزیزانش آرامش آرزو می‌کنیم."))
+            "سالگرد ازدواج", "سالگرد نامزدی", "سالگرد عقد" -> listOf(
+                GreetingChoice("صمیمی", "{name} عزیز، ${p.occasion} مبارک!"),
+                GreetingChoice("عاشقانه", "{name} جان، به مناسبت ${p.occasion} برایتان روزهایی سرشار از عشق و خوشبختی آرزو می‌کنم."),
+                GreetingChoice("رسمی", "${p.occasion} را به {name} گرامی تبریک می‌گویم و برایتان آرامش و شادی آرزو دارم."))
+            else -> listOf(
+                GreetingChoice("کوتاه", "به یاد ${p.occasion} · {name}"),
+                GreetingChoice("صمیمی", "{name} عزیز، امروز به مناسبت ${p.occasion} به یادت هستم."))
+        }.map { it.copy(detail = it.detail.replace("{name}", p.name)) }
+    }
+
+    private fun chooseGreetingTemplate() {
+        val person = selectedGreetingPerson() ?: return
+        val options = greetingChoices(person)
+        showGreetingChoices("انتخاب سبک پیام", options, greetingTemplateIndex) { index ->
+            if (selectedGreetingPerson()?.id == person.id && index != greetingTemplateIndex) {
+                greetingTemplateIndex = index
+                refreshGreeting()
+            }
+        }
+    }
+
+    private fun refreshGreeting() {
+        val person = selectedGreetingPerson()
+        val enabled = person != null
+        listOf(binding.greetPerson, binding.greetTemplate, binding.greetPreview).forEach { it.isEnabled = enabled }
+        binding.greetPersonTitle.text = person?.name ?: "هنوز گیرنده‌ای ندارید"
+        binding.greetPersonDetail.text = person?.let { "${it.occasion} · ${it.category}" } ?: "ابتدا یک مناسبت ثبت کنید"
+        if (person == null) {
+            lastKey = ""
+            binding.greetTemplateTitle.text = "انتخاب سبک پیام"
+            binding.greetTemplateDetail.text = "پس از انتخاب گیرنده"
+            binding.greetPreview.setText("")
+            updateGreetingActions()
+            return
+        }
+        val choices = greetingChoices(person)
+        greetingTemplateIndex = greetingTemplateIndex.coerceIn(choices.indices)
+        val choice = choices[greetingTemplateIndex]
+        binding.greetTemplateTitle.text = choice.title
+        binding.greetTemplateDetail.text = "${PersianCalendarUtils.toPersianDigits(choices.size)} سبک پیام آماده"
+        val key = "${person.id}|${person.name}|${person.occasion}|$greetingTemplateIndex"
+        if (key != lastKey) {
+            lastKey = key
+            binding.greetPreview.setText(choice.detail)
+        }
+        updateGreetingActions()
+    }
+
+    private fun sendTo(pkg: String?) {
+        if (selectedGreetingPerson() == null || currentMessage().isBlank()) return
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, currentMessage())
+        }
+        val chooser = Intent.createChooser(intent, "اشتراک‌گذاری پیام")
+        if (pkg == null) {
+            startActivity(chooser)
+        } else {
+            try { startActivity(Intent(intent).setPackage(pkg)) }
+            catch (_: android.content.ActivityNotFoundException) { startActivity(chooser) }
+        }
     }
 
     private fun render(people: List<Person>) {
         val today = PersianCalendarUtils.getTodayJalali()
         val sorted = sortPeopleByBirthday(people, today)
-        val sel = binding.greetPerson.selectedItemPosition
         greetingPeople = sorted.map { it.person }
-        val names = greetingPeople.map { "${it.name} · ${it.occasion}" }
-        listOf(binding.greetPerson, binding.greetTemplate, binding.btnCopy, binding.btnWhatsapp, binding.btnTelegram, binding.greetPreview).forEach { it.isEnabled = names.isNotEmpty() }
+        if (selectedGreetingPerson() == null) {
+            greetingPersonId = greetingPeople.firstOrNull()?.id
+            greetingTemplateIndex = 0
+        }
         cachedPeople = sorted.map { it.person }
         renderList()
-        binding.greetPerson.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
-        if (sel in names.indices) binding.greetPerson.setSelection(sel)
-        updatePreview()
+        refreshGreeting()
         val next = sorted.firstOrNull()
         if (next == null) {
             binding.nearestName.text = "هنوز مناسبتی ثبت نشده"
