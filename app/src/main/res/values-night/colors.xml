@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="purple_700">#C7B5FF</color>
+    <color name="purple_100">#51446D</color>
+    <color name="pink_500">#F3A4C1</color>
+    <color name="pink_700">#F4ADC9</color>
+    <color name="surface_soft">#15121C</color>
+    <color name="card_stroke">#40374E</color>
+    <color name="text_primary">#F3EDF9</color>
+    <color name="text_secondary">#C4BBD2</color>
+    <color name="error">#FFB4AB</color>
+    <color name="surface_card">#241E30</color>
+    <color name="icon_tile">#392F4C</color>
+    <color name="on_primary">#2C194D</color>
+    <color name="hero_text">#FFFFFF</color>
+    <color name="hero_secondary">#E8DFFF</color>
+    <color name="hero_base">#3B296D</color>
+    <color name="header_start">#493375</color>
+    <color name="header_end">#773854</color>
+</resources>

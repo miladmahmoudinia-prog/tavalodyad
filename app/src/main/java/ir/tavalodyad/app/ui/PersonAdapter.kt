@@ -26,6 +26,7 @@ class PersonAdapter(
     inner class PersonHolder(private val binding: ItemPersonBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(info: BirthdayInfo) {
             val p = info.person
+            binding.personIcon.setImageResource(OccasionAppearance.icon(p.occasion))
             binding.personName.text = "${p.name}  ·  ${p.category}"
             binding.personDate.text = PersianCalendarUtils.formatJalali(p.jYear, p.jMonth, p.jDay)
             binding.personDays.text = if (info.daysLeft == 0L) "امروز: ${p.occasion}" else "${PersianCalendarUtils.toPersianDigits(info.daysLeft)} روز تا ${p.occasion}"

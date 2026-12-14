@@ -55,6 +55,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val appearance = getSharedPreferences("appearance_settings", MODE_PRIVATE).getInt("mode", androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+        delegate.localNightMode = appearance
         super.onCreate(savedInstanceState)
         BirthdayReminderWorker.schedule(this)
         if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -66,6 +68,15 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
         setSupportActionBar(binding.toolbar)
         supportActionBar?.title = getString(ir.tavalodyad.app.R.string.app_name)
+        supportFragmentManager.setFragmentResultListener(AddEditPersonDialogFragment.RESULT_KEY, this) { _, result ->
+            val edited = Person(
+                id = result.getLong("id"), name = result.getString("name").orEmpty(),
+                jYear = result.getInt("year"), jMonth = result.getInt("month"), jDay = result.getInt("day"),
+                note = result.getString("note"), category = result.getString("category", "سایر"),
+                occasion = result.getString("occasion", "تولد")
+            )
+            lifecycleScope.launch(Dispatchers.IO) { if (edited.id == 0L) dao.insert(edited) else dao.update(edited) }
+        }
         adapter = PersonAdapter(::showEditor, ::confirmDelete)
         binding.peopleList.layoutManager = LinearLayoutManager(this)
         binding.peopleList.adapter = adapter
@@ -76,6 +87,8 @@ class MainActivity : AppCompatActivity() {
         val dow = arrayOf("دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه", "یکشنبه")[java.time.LocalDate.now().dayOfWeek.value - 1]
         supportActionBar?.subtitle = "امروز: $dow ${PersianCalendarUtils.formatJalali(t.first, t.second, t.third)}"
         setupGreeting()
+        val restoredTab = savedInstanceState?.getInt("selected_tab", R.id.nav_birthdays) ?: R.id.nav_birthdays
+        binding.bottomNav.selectedItemId = restoredTab
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (binding.bottomNav.selectedItemId != R.id.nav_birthdays) {
@@ -98,6 +111,28 @@ class MainActivity : AppCompatActivity() {
                 BirthdayReminderWorker.checkNow(this@MainActivity)
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("selected_tab", binding.bottomNav.selectedItemId)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun showAppearanceSettings() {
+        val prefs = getSharedPreferences("appearance_settings", MODE_PRIVATE)
+        val modes = intArrayOf(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
+            androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO, androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES)
+        val titles = arrayOf("مطابق تنظیمات گوشی", "روشن", "تاریک")
+        val selected = modes.indexOf(prefs.getInt("mode", modes[0])).coerceAtLeast(0)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("ظاهر برنامه")
+            .setSingleChoiceItems(titles, selected) { dialog, index ->
+                dialog.dismiss()
+                prefs.edit().putInt("mode", modes[index]).apply()
+                delegate.localNightMode = modes[index]
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
     }
 
     private val bazaarPackage = "com.farsitel.bazaar"
@@ -294,6 +329,12 @@ class MainActivity : AppCompatActivity() {
         binding.settingsStore.setOnClickListener { openBazaar() }
         binding.settingsShare.setOnClickListener { shareApp() }
         binding.settingsVersion.text = "نسخهٔ ${BuildConfig.VERSION_NAME}"
+        binding.settingsAppearance.setOnClickListener { showAppearanceSettings() }
+        binding.settingsAppearanceSummary.text = when (delegate.localNightMode) {
+            androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES -> "تاریک"
+            androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO -> "روشن"
+            else -> "مطابق تنظیمات گوشی"
+        }
         binding.greetTemplate.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
             GreetingMessages.templates.indices.map { "پیام ${PersianCalendarUtils.toPersianDigits(it + 1)}" })
         val refresh = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -372,9 +413,10 @@ class MainActivity : AppCompatActivity() {
                 isCheckedIconVisible = false
                 val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
                 val purple = androidx.core.content.ContextCompat.getColor(context, R.color.purple_700)
-                val white = androidx.core.content.ContextCompat.getColor(context, android.R.color.white)
-                chipBackgroundColor = android.content.res.ColorStateList(states, intArrayOf(purple, white))
-                setTextColor(android.content.res.ColorStateList(states, intArrayOf(white, purple)))
+                val surface = androidx.core.content.ContextCompat.getColor(context, R.color.surface_card)
+                val onPrimary = androidx.core.content.ContextCompat.getColor(context, R.color.on_primary)
+                chipBackgroundColor = android.content.res.ColorStateList(states, intArrayOf(purple, surface))
+                setTextColor(android.content.res.ColorStateList(states, intArrayOf(onPrimary, purple)))
                 chipStrokeColor = android.content.res.ColorStateList(states, intArrayOf(purple, androidx.core.content.ContextCompat.getColor(context, R.color.card_stroke)))
                 chipStrokeWidth = resources.displayMetrics.density
                 minHeight = (40 * resources.displayMetrics.density).toInt()
@@ -402,9 +444,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showEditor(person: Person?) {
-        AddEditPersonDialogFragment().configure(person, cachedPeople.map { it.occasion }.distinct()) { edited ->
-            lifecycleScope.launch(Dispatchers.IO) { if (edited.id == 0L) dao.insert(edited) else dao.update(edited) }
-        }.show(supportFragmentManager, "person-editor")
+        if (supportFragmentManager.findFragmentByTag("person-editor") == null)
+            AddEditPersonDialogFragment.newInstance(person, cachedPeople.map { it.occasion }.distinct())
+                .show(supportFragmentManager, "person-editor")
     }
     private fun confirmDelete(person: Person) {
         AlertDialog.Builder(this).setMessage("«${person.name}» حذف شود؟")
