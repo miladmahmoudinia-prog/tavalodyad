@@ -129,6 +129,7 @@ class MainActivity : AppCompatActivity() {
             .setSingleChoiceItems(titles, selected) { dialog, index ->
                 dialog.dismiss()
                 prefs.edit().putInt("mode", modes[index]).apply()
+                binding.settingsAppearanceSummary.text = titles[index]
                 delegate.localNightMode = modes[index]
             }
             .setNegativeButton("انصراف", null)
